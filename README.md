@@ -40,6 +40,34 @@ flowchart LR
 
 YAML describes your environment. A Node.js build validates it and embeds tested JavaScript in n8n workflows. The model sees selected context and evidence. Operators decide which actions to take.
 
+## Dependencies
+
+| Component | Version | Required | Used for |
+|---|---|---|---|
+| n8n (self-hosted) | 2.43.x, with AI nodes and the public API | Yes | Runs the workflows. `make deploy` uses its API. |
+| PostgreSQL | 14+ | Yes | Incidents, investigations, report pages and usage ([sql](sql)) |
+| Prometheus | HTTP API | Yes | Metrics for tools, audits and the daily trend report |
+| Loki | HTTP API | Yes | Logs for tools and audits |
+| Telegram bot | Bot API | Yes | Alerts, commands, reports and feedback |
+| Cloud model | Anthropic, or DeepSeek directly or via OpenRouter | Yes | Investigator and daily analyst |
+| Alertmanager | `send_resolved` webhooks | Optional | Alert intake (HLA 01) |
+| Uptime Kuma | Metrics API | Optional | Availability intake (HLA 04) and tool |
+| Proxmox VE | API token, PVEAuditor | Optional | Guest, storage and task checks; inventory sync |
+| Home Assistant | Long-lived token | Optional | Entity and service checks |
+| Grafana | PostgreSQL datasource | Optional | [Agent dashboard](grafana) |
+| OpenAI-compatible local server | for example llama-server | Optional | Local fallback for the daily analyst |
+
+Build machine: Node.js 22+, npm, Make and Bash. Docker is needed only for `make test-db`.
+
+npm packages, used only by the build and test scripts on the build machine (the code embedded in n8n has no dependencies):
+
+| Package | Locked version | Used for |
+|---|---|---|
+| [ajv](https://ajv.js.org) | 8.20.0 | Validates the inventory against [schema](schema) |
+| [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 3.0.1 | String formats for those schemas |
+| [yaml](https://eemeli.org/yaml/) | 2.9.1 | Reads the inventory |
+| [pg](https://node-postgres.com) | 8.23.1 | Database tests (`make test-db`) |
+
 ## Getting started
 
 Use Node.js 22+ and Make for an offline check after installing dependencies.

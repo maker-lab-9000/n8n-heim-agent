@@ -107,7 +107,8 @@ test('renderTrends: header, category grid, warning+ findings only, changes, watc
   const x = ms[0].payload.text;
   assert.equal(ms.length, 1);
   assert.equal(ms[0].payload.chat_id, 5);
-  assert.match(x, /^🟠 <b>Homelab health<\/b> · Thu 10 Dec 21:00 · warning\n<b>Disk &lt;filling&gt;<\/b>\n📊 <a href="http:\/\/n8n\/webhook\/hla-report\?k=abc">Full report<\/a>/);
+  // no analyst overview and no colon in the headline: status = headline, issues = the worst rows; Date last
+  assert.match(x, /^🟠 <b>Homelab health<\/b>\n<pre>Health  warning\nStatus  Disk &lt;filling&gt;\nIssues  web fs \/: disk 91%\nDate    Thu 10 Dec 21:00<\/pre>\n📊 <a href="http:\/\/n8n\/webhook\/hla-report\?k=abc">Full report<\/a>/);
   assert.equal(ms[0].payload.reply_markup, undefined, 'a button needs https: the link is in the text');
   assert.doesNotMatch(x, /long text not shown|memory up a bit/);
   // worst first, two columns; no insight prose (that is on the page)
@@ -144,4 +145,32 @@ test('parseAnalysis keeps changes and defaults them', () => {
   const base = { overallHealth: 'healthy', headline: 'h', findings: [] };
   assert.deepEqual(t.parseAnalysis(JSON.stringify(base)).analysis.changes, []);
   assert.equal(t.parseAnalysis(JSON.stringify(Object.assign({ changes: [{ metric: 'm' }, null] }, base))).analysis.changes.length, 1);
+});
+
+test('renderTrends header: analyst overview with one issue per line, extra fields at the bottom, Date last', () => {
+  const payload = { generatedAt: '2026-12-10T21:00:00Z', categories: {} };
+  const parsed = t.parseAnalysis(JSON.stringify({ overallHealth: 'critical', headline: 'HA degraded', findings: [], categories: {},
+    overview: { status: 'Home Assistant degraded', issues: ['service uptime 88% (99.9 → 88)', '536 unavailable entities, automations 23 → 15/h', ''],
+      fields: [{ name: 'Backup', value: 'last 02:10, ok' }, { name: 'Date', value: 'not allowed' }, { name: 'Pressure', value: 'none' }, { name: 'x' }] } }));
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.analysis.overview.fields, [{ name: 'Backup', value: 'last 02:10, ok' }, { name: 'Pressur', value: 'none' }], 'reserved and empty fields dropped, names cut to 7');
+  const x = t.renderTrends(inv, parsed.analysis, payload, {})[0].payload.text;
+  const block = /^🔴 <b>Homelab health<\/b>\n<pre>([\s\S]*?)<\/pre>/.exec(x)[1].split('\n');
+  assert.deepEqual(block, [
+    'Health  critical',
+    'Status  Home Assistant degraded',
+    'Issues  service uptime 88% (99.9 →',
+    '        88)',
+    '        536 unavailable entities,',
+    '        automations 23 → 15/h',
+    'Backup  last 02:10, ok',
+    'Pressur none',
+    'Date    Thu 10 Dec 21:00',
+  ]);
+  for (const l of block) assert.ok(l.length <= 36, l);
+  // headline "status: issue, issue; issue" without an overview
+  const h = t.renderTrends(inv, { overallHealth: 'healthy', headline: 'All nominal: backups ok, DNS ok', findings: [] }, payload, {})[0].payload.text;
+  assert.match(h, /<pre>Health  healthy\nStatus  All nominal\nIssues  backups ok\n        DNS ok\nDate    /);
+  const none = t.renderTrends(inv, { overallHealth: 'healthy', headline: 'All metrics within thresholds', findings: [] }, payload, {})[0].payload.text;
+  assert.match(none, /Status  All metrics within\n        thresholds\nIssues  none\nDate    /);
 });
