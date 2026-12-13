@@ -6,6 +6,11 @@ A single problem can trigger alerts from several guests running on Proxmox. This
 
 Openrouter bill amounts to approximately 0.5$ per month when using DeepSeek V4 Flash 0731 in a combination with locally hosted qwen3-8b for the agentic part.
 
+## Credits
+
+- **Architecture & Design:** George Babanau
+- **Implementation & Refactoring:** Claude Opus 5.5 and Codex Astra 6.3, under my direction and review.
+
 ## Key features
 
 - Ingest Alertmanager webhooks, poll Uptime Kuma and reconcile missed alerts.
