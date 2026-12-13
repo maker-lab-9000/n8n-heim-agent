@@ -6,6 +6,12 @@ A single problem can trigger alerts from several guests running on Proxmox. This
 
 Openrouter bill amounts to approximately 0.5$ per month when using DeepSeek V4 Flash 0731 in a combination with locally hosted qwen3-8b for the agentic part.
 
+## Project History
+
+- **Initial implementation:** Built as a set of n8n workflows for automated alert correlation and incident investigation.
+- **Docker migration:** Reimplemented as a containerized application with a dedicated dashboard for monitoring and reviewing incidents.
+- **Return to n8n:** Migrated back to n8n and refactored the architecture to reduce complexity, improve maintainability and simplify future extensions.
+
 ## Credits
 
 - **Architecture & Design:** George Babanau
