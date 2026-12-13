@@ -95,7 +95,7 @@ test('fmtValue: units read naturally', () => {
   assert.equal(t.fmtValue(null, '%'), '—');
 });
 
-test('renderTrends: header, a line per category, warning+ findings only, changes, incidents, footer', () => {
+test('renderTrends: header, category grid, warning+ findings only, changes, watch, incidents, footer: all phone-width tables', () => {
   const payload = { generatedAt: '2026-12-10T21:00:00Z', windowDays: 3, counts: { crit: 0, warn: 1, naQueries: 0 },
     categories: { Memory: [row({ host: 'worker-vm', label: 'Swap used', unit: '%', current: 25, flag: 'warn' })] } };
   const a = { overallHealth: 'warning', headline: 'Disk <filling>', executiveSummary: 'long text not shown',
@@ -110,21 +110,28 @@ test('renderTrends: header, a line per category, warning+ findings only, changes
   assert.match(x, /^🟠 <b>Homelab health<\/b> · Thu 10 Dec 21:00 · warning\n<b>Disk &lt;filling&gt;<\/b>\n📊 <a href="http:\/\/n8n\/webhook\/hla-report\?k=abc">Full report<\/a>/);
   assert.equal(ms[0].payload.reply_markup, undefined, 'a button needs https: the link is in the text');
   assert.doesNotMatch(x, /long text not shown|memory up a bit/);
-  assert.match(x, /🟢 <b>CPU<\/b> — pve-lab 10%/);
-  assert.match(x, /🟠 <b>Memory<\/b> — worker-vm Swap used 25%/);
-  assert.match(x, /⚪ <b>Network<\/b> — no data/);
+  // worst first, two columns; no insight prose (that is on the page)
+  assert.match(x, /<b>Categories<\/b>\n<pre>W Memory          · CPU\n- Disk            - Disk Health\n- Temperature     - Network\n- Proxmox         - Host<\/pre>/);
+  assert.doesNotMatch(x, /pve-lab 10%/);
+  assert.match(x, /<b>Watch<\/b>\n<pre>· temps<\/pre>/);
   assert.match(x, /<b>Findings<\/b>\n<pre>S HOST    COMPONENT\nW web     fs \/\n  disk 91%<\/pre>/);
   assert.match(x, /<pre>  HOST    METRIC\nI pve-lab Max sensor temp\n  55°C → 62°C · stress test<\/pre>/);
   for (const l of x.match(/<pre>[\s\S]*?<\/pre>/g).join('\n').replace(/<\/?pre>/g, '').split('\n')) assert.ok(l.length <= 36, l);
-  assert.match(x, /📋 <b>1 open incident<\/b>\n🟠 INC-0012 worker-vm: Swap used \(open\)/);
+  assert.match(x, /<b>Open incidents \(1\)<\/b>\n<pre>S INCIDENT HOST    STATUS\nW INC-0012 worker… open\n  Swap used<\/pre>/);
   assert.match(x, /<i>deepseek · 42 s · 0 crit · 1 warn<\/i> · <a href="https:\/\/[^"]+\/d\/homelab-agent">Grafana<\/a>$/);
-  assert.equal(x.split('\n').filter((l) => /^(🟢|🟠|🔴|⚪) <b>(?!Homelab)/.test(l)).length, 8);
   const https = t.renderTrends(inv, Object.assign({}, a, { rows: [{ host: 'pve-lab', component: 'pool-a', finding: '28.4 → 33.4% (+5pt/3d), ~34 d to 100%', severity: 'warn' }, { host: 'pve-lab', component: 'cpu', finding: 'ok', severity: 'ok' }] }),
     payload, { incidents: [], page_url: 'https://reports.example.com/webhook/hla-report?k=abc' })[0].payload;
   assert.deepEqual(https.reply_markup, { inline_keyboard: [[{ text: '📊 Full report', url: 'https://reports.example.com/webhook/hla-report?k=abc' }]] });
   assert.match(https.text, /<pre>S HOST    COMPONENT\nW pve-lab pool-a\n  28\.4 → 33\.4% \(\+5pt\/3d\), ~34 d to\n  100%<\/pre>/, 'rows win over findings; OK rows stay on the page');
   const none = t.renderTrends(inv, a, payload, { incidents: [] }).at(0).payload.text;
-  assert.match(none, /📋 No open incidents/);
+  assert.match(none, /<b>Open incidents<\/b>: none/);
+  const many = Array.from({ length: 6 }, (_, k) => ({ total: 6, code: `INC-00${k + 10}`, status: 'recovered', severity: 'critical',
+    title: 'Filesystem filling within 24h: / on 192.0.2.30:9100 (web)', hosts: ['web', 'pve-lab'] }));
+  const mt = t.renderTrends(inv, a, payload, { incidents: many, model: 'deepseek/deepseek-v4-flash' }).at(0).payload.text;
+  assert.match(mt, /<pre>S INCIDENT HOST    STATUS\nC INC-0010 web\+1   recovered\n  Filesystem filling within 24h: \/\n/, 'IP:port and (host) are dropped');
+  assert.equal(mt.match(/^C INC-/gm).length, 4);
+  assert.match(mt, /<\/pre>\n\+2 more: \/status\n<i>deepseek-v4-flash · /);
+  for (const l of mt.match(/<pre>[\s\S]*?<\/pre>/g).join('\n').replace(/<\/?pre>/g, '').split('\n')) assert.ok(l.length <= 36, l);
 });
 
 test('fallbackAnalysis carries deterministic changes', () => {
