@@ -1,6 +1,10 @@
 # n8n Homelab Agent (HLA)
 
-A single storage problem can trigger alerts from several guests. HLA groups related alerts into incidents, runs read-only diagnostics and sends a Telegram report with evidence for each finding.
+A single problem can trigger alerts from several guests running on Proxmox. This n8n setup will use tools to analyze metrics and correlate findings, groups related alerts into incidents, runs read-only diagnostics and sends a Telegram RCA report for each finding.
+
+## Costs
+
+Openrouter bill amounts to approximately 0.5$ per month when using DeepSeek V4 Flash 0731 in a combination with locally hosted qwen3-8b for the agentic part.
 
 ## Key features
 
