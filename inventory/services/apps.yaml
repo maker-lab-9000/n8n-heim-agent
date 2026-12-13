@@ -1,0 +1,38 @@
+entities:
+  - id: wiki
+    kind: service
+    runtime: docker
+    parent: worker-vm
+    depends_on:
+      - wiki-db
+      - wiki-redis
+    observability:
+      cadvisor_name: wiki-web-1
+      loki: '{container_name="wiki-web-1"}'
+      expect_logs: false
+      kuma:
+        - Wiki
+  - id: wiki-db
+    kind: service
+    runtime: docker
+    parent: worker-vm
+    observability:
+      cadvisor_name: wiki-db
+      loki: '{container_name="wiki-db"}'
+      expect_logs: false
+  - id: wiki-redis
+    kind: service
+    runtime: docker
+    parent: worker-vm
+    observability:
+      cadvisor_name: wiki-redis
+      loki: '{container_name="wiki-redis"}'
+      expect_logs: false
+  - id: gateway
+    kind: service
+    runtime: docker
+    parent: worker-vm
+    observability:
+      cadvisor_name: gateway
+      loki: '{container_name="gateway"}'
+      expect_logs: true

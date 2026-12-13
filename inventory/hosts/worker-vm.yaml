@@ -1,0 +1,21 @@
+id: worker-vm
+kind: vm
+vmid: 401
+parent: pve-lab
+network:
+  ip: 192.0.2.24
+observability:
+  pve_id: qemu/401
+  prometheus:
+    - job: node
+      instance: 192.0.2.24:9100
+      kind: node_exporter
+  loki: '{host="worker-vm"}'
+storage:
+  - pool-a
+capabilities:
+  - linux
+  - docker
+  - cadvisor
+knowledge:
+  - worker-vm

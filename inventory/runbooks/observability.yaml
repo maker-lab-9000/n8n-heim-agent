@@ -1,0 +1,10 @@
+id: observability
+title: Missing metrics or logs
+categories: [observability]
+baseline:
+  - {tool: prometheus, function: scrape_health}
+  - {tool: proxmox, function: guest_status, target: guest}
+  - {tool: loki, function: log_volume, range: 6h}
+hints:
+  - Distinguish a stopped guest (no series at all) from a broken exporter or Alloy (guest up, series missing).
+  - A quiet LXC with a heartbeat line every 5 minutes is healthy; no heartbeat means the log pipeline is broken.

@@ -1,0 +1,13 @@
+id: model
+kind: lxc
+vmid: 411
+parent: pve-lab
+network:
+  ip: 192.0.2.41
+observability:
+  pve_id: lxc/411
+  prometheus:
+    - job: node
+      instance: 192.0.2.41:9100
+      kind: node_exporter
+  loki: '{host="model"}'

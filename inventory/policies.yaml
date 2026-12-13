@@ -1,0 +1,16 @@
+defaults:
+  mode: on_demand
+rules:
+  - match:
+      qid: test
+    mode: disabled
+    note: Suppress smoke notifications
+  - match:
+      host: batch
+    mode: disabled
+mute_days_on_false_positive: 90
+exceptions:
+  - applies_to:
+      - worker-vm
+      - cache
+    text: The cache container is in maintenance. Check the independent wiki cache before blaming this outage.

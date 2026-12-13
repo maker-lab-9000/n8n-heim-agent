@@ -1,0 +1,14 @@
+id: cache
+kind: lxc
+vmid: 410
+parent: pve-lab
+network:
+  ip: 192.0.2.25
+observability:
+  pve_id: lxc/410
+  prometheus:
+    - job: node
+      instance: 192.0.2.25:9100
+      kind: node_exporter
+  loki: '{host="cache"}'
+lifecycle: maintenance

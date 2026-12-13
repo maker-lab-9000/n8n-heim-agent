@@ -1,0 +1,128 @@
+# Synthetic reference. Copy into inventory.local and replace all site values.
+# See docs/CONFIGURATION.md. Credential entries are names. Prices are illustrative.
+# Optional, relative to this file
+# alert_rules_file: rules/alerts.yaml
+environment:
+  name: lab-example
+  hypervisor: pve-lab
+  timezone: UTC
+  summary: One virtualization node hosts the wiki stack on worker-vm. The batch VM shares pool-a. Compare guest
+    writes with pool usage before attributing growth.
+endpoints:
+  prometheus: http://192.0.2.24:9090
+  loki: http://192.0.2.24:3100
+  grafana:
+    url: https://grafana.example.com
+    prometheus_uid: metrics-example
+    loki_uid: logs-example
+  proxmox:
+    url: https://192.0.2.2:8006
+    node: pve-lab
+    verify_tls: true
+  home_assistant:
+    url: http://192.0.2.30:8123
+  uptime_kuma:
+    url: http://192.0.2.30:3001
+    host: iot-hub
+  local_llm:
+    base_url: http://192.0.2.41:8080/v1
+    host: model
+    model: qwen3-8b
+  n8n_api:
+    url: http://localhost:5678
+  # Optional. Anyone who receives the generated link can read the report.
+  report_page:
+    url: https://reports.example.com/webhook/hla-report
+credentials:
+  postgres: Agent Postgres
+  alertmanager_webhook: Agent Alertmanager Webhook
+  proxmox: Agent Proxmox Read-only
+  home_assistant: Agent Home Assistant
+  uptime_kuma: Agent Uptime Kuma
+  anthropic: Agent Anthropic
+  deepseek: OpenRouter account
+  local_llm: Agent llama-server
+  form_basic_auth: Agent Form
+  n8n_api: Agent n8n API
+telegram:
+  chat_id: 123456789
+  allowed_user_ids:
+    - 123456789
+  token_env: HLA_TELEGRAM_BOT_TOKEN
+  dashboard_url: https://grafana.example.com/d/homelab-agent
+models:
+  investigator:
+    chain:
+      - deepseek
+      - claude
+  daily_analyst:
+    chain:
+      - deepseek
+      - claude
+      - local
+  # Descriptive only. The workflows require cloud inference.
+  cloud_allowed_default: true
+  providers:
+    claude:
+      model: claude-sonnet-5-5
+      cloud: true
+      max_tokens: 8192
+      timeout_s: 300
+      price_in: 2
+      price_out: 10
+    deepseek:
+      model: deepseek/deepseek-v4-flash-0731
+      via: openrouter
+      cloud: true
+      max_tokens: 32000
+      timeout_s: 300
+      price_in: 0.15
+      price_out: 0.25
+    local:
+      model: qwen3-8b
+      cloud: false
+      max_tokens: 4096
+      timeout_s: 1800
+      price_in: 0
+      price_out: 0
+  # Metadata only. The workflow does not gate inference on host load.
+  local_guard:
+    max_host_cpu_pct: 85
+    min_host_mem_available_gb: 4
+budgets:
+  max_tool_calls: 12
+  max_minutes: 10
+  max_range_hours: 168
+  max_log_lines: 200
+  max_series: 50
+  max_result_chars: 6000
+  max_concurrent_investigations: 1
+correlation:
+  window_minutes: 10
+context:
+  knowledge_cap_chars: 2500
+  history_incidents: 3
+  dependency_depth: 2
+redaction:
+  patterns: []
+  ha_entity_denylist:
+    - person.*
+    - device_tracker.*
+    - zone.*
+    - sensor.*_location
+    - binary_sensor.*_presence
+    - binary_sensor.*occupancy*
+  document_services:
+    - wiki
+  keep_lan_ips: true
+schedules:
+  daily_trends:
+    - 07:00
+    - 22:00
+  audit_minutes: 15
+  kuma_poll_minutes: 2
+  telegram_poll_seconds: 10
+  inventory_sync: 06:30
+audit:
+  log_max_age_minutes: 30
+  heartbeat_tag: heartbeat

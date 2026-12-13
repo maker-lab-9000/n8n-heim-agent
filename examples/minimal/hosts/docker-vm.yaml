@@ -1,0 +1,11 @@
+id: docker-vm
+kind: vm
+parent: pve
+vmid: 100
+network: {ip: 198.51.100.10}
+capabilities: [docker]
+knowledge: [docker-vm]
+observability:
+  prometheus: [{job: docker-vm, instance: "198.51.100.10:9100", kind: node_exporter}]
+  loki: '{host="docker-vm"}'
+  pve_id: qemu/100

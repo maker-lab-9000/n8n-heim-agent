@@ -1,0 +1,41 @@
+# Minimal inventory: one Proxmox node, one VM running one Docker service.
+# Tools, runbooks, prompts, daily queries and qid categories come from ../../inventory
+# unless you add a file with the same name here (e.g. tools/prometheus.yaml).
+environment:
+  name: my-lab
+  hypervisor: pve
+  timezone: UTC
+  summary: |
+    One Proxmox node "pve" (198.51.100.2) with one VM "docker-vm" (VMID 100, 198.51.100.10)
+    that runs Docker. The only app is "wiki" (container wiki), behind no proxy.
+    Metrics: Prometheus + node_exporter on both hosts. Logs: Loki via Alloy.
+
+endpoints:
+  prometheus: http://198.51.100.10:9090
+  loki: http://198.51.100.10:3100
+  grafana: {url: "http://198.51.100.10:3000", prometheus_uid: prometheus, loki_uid: loki}
+  proxmox: {url: "https://198.51.100.2:8006", node: pve}
+
+credentials:
+  postgres: Agent Postgres
+  alertmanager_webhook: Agent Alertmanager Webhook
+  proxmox: Agent Proxmox Read-only
+  anthropic: Agent Anthropic
+  deepseek: Agent DeepSeek
+  form_basic_auth: Agent Form
+
+telegram:
+  token_env: HLA_TELEGRAM_BOT_TOKEN
+  chat_id: 123456789
+  allowed_user_ids: [123456789]
+
+models:
+  investigator: {chain: [claude, deepseek]}
+  daily_analyst: {chain: [claude, deepseek]}
+  providers:
+    claude: {model: claude-sonnet-5-5, cloud: true, max_tokens: 8192}
+    deepseek: {model: deepseek-chat, cloud: true, max_tokens: 8192}
+
+budgets:
+  max_tool_calls: 12
+  max_minutes: 10

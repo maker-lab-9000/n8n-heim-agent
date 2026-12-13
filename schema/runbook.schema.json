@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "runbook.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "categories", "baseline"],
+  "properties": {
+    "id": { "type": "string" },
+    "title": { "type": "string" },
+    "categories": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "baseline": {
+      "type": "array",
+      "description": "Deterministic checks run before the LLM: tool + function (+ args)",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["tool", "function"],
+        "properties": {
+          "tool": { "enum": ["prometheus", "loki", "proxmox", "home_assistant", "kuma"] },
+          "function": { "type": "string" },
+          "target": { "enum": ["subject", "guest", "parent", "hypervisor", "dependencies"], "default": "subject" },
+          "range": { "type": "string" },
+          "args": { "type": "object" }
+        }
+      }
+    },
+    "hints": { "type": "array", "items": { "type": "string" } }
+  }
+}

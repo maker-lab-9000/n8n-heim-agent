@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "policies.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["defaults"],
+  "properties": {
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": { "mode": { "$ref": "#/$defs/mode" } }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["match", "mode"],
+        "properties": {
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "qid": { "type": "string" },
+              "category": { "type": "string" },
+              "host": { "type": "string" },
+              "severity": { "enum": ["warning", "critical"] },
+              "source": { "enum": ["alertmanager", "kuma", "daily", "manual"] }
+            }
+          },
+          "mode": { "$ref": "#/$defs/mode" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "on_demand_monitors": { "type": "array", "items": { "type": "string" } },
+    "mute_days_on_false_positive": { "type": "integer", "minimum": 0 },
+    "exceptions": {
+      "type": "array",
+      "description": "Known, accepted conditions the agent must not report as findings",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["applies_to", "text"],
+        "properties": {
+          "applies_to": { "type": "array", "items": { "type": "string" } },
+          "text": { "type": "string" },
+          "until": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": { "mode": { "enum": ["automatic", "on_demand", "disabled"] } }
+}

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab agent reports</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#ffffff,#0b2f3d);--ink:light-dark(#06222e,#e4f4fa);--mute:light-dark(#4a6773,#8fb2c0);
+--line:light-dark(#c4e0ea,#16465a);--acc:#ff2e7e;--head:light-dark(#06222e,#031820);--headink:#e4f4fa;
+--crit:light-dark(#c8102e,#ff5470);--warn:light-dark(#b45309,#ffb547);--info:light-dark(#1d5fa8,#6fb4ff);--ok:light-dark(#18794e,#4fd18b);--na:light-dark(#6b7c85,#7d929b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4.4vw,46px)}h2{font-size:20px;margin-bottom:12px}
+code,.mono,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+a{color:inherit}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--head);color:var(--headink);padding-bottom:0}
+nav{display:flex;gap:4px;margin-top:22px;overflow-x:auto}
+nav a{flex:none;text-decoration:none;padding:12px 18px;border-radius:10px 10px 0 0;color:#8fb2c0;font-weight:600}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:#8fb2c0;margin-top:10px}
+.meta b{color:var(--headink);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-top:22px}
+.kpi{border-top:3px solid #16465a;padding-top:8px}
+.kpi .n{font:600 34px/1 "Space Grotesk",sans-serif}
+.kpi .l{color:#8fb2c0;font-size:13px}
+.kpi.hot{border-color:var(--acc)}.kpi.hot .n{color:var(--acc)}
+section{margin-top:26px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.cat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:4px}
+.cat .t{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.cat .v{color:var(--mute);font-size:13.5px}
+.sev{display:inline-flex;align-items:center;gap:6px;font:600 12px/1 Inter,sans-serif;padding:5px 9px;border-radius:999px;white-space:nowrap;border:1px solid currentColor}
+.sev::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.s-crit{color:var(--crit)}.s-warn{color:var(--warn)}.s-info{color:var(--info)}.s-ok{color:var(--ok)}.s-na{color:var(--na)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.chip{font:600 13px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select,input[type=search]{font:16px Inter,sans-serif;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+input[type=search]{flex:1 1 180px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--panel)}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;color:var(--mute);font-weight:600;white-space:nowrap}
+th button{all:unset;cursor:pointer}th button:focus-visible{outline:3px solid var(--acc)}
+th[aria-sort=ascending] button::after{content:" ↑"}th[aria-sort=descending] button::after{content:" ↓"}
+td.h{font-weight:600;white-space:nowrap}td.c{white-space:nowrap}
+td .ev{font-size:12px;color:var(--mute)}
+.tbl{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+tr.f-crit td:first-child{box-shadow:inset 4px 0 var(--crit)}tr.f-warn td:first-child{box-shadow:inset 4px 0 var(--warn)}
+.empty{padding:16px;color:var(--mute)}
+.spk{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(90px,1fr) auto;gap:4px 14px;align-items:center}
+.spk svg{width:100%;height:34px;display:block;overflow:visible}
+.spk .d{font:500 13px "JetBrains Mono",monospace;white-space:nowrap;text-align:right}
+.spk .note{grid-column:1/-1;color:var(--mute);font-size:13px;margin:-2px 0 8px;border-bottom:1px dashed var(--line);padding-bottom:8px}
+.spk .note:last-child{border:0;margin-bottom:0;padding-bottom:0}
+.need td:first-child{font-weight:600}
+.bar{height:10px;background:var(--line);border-radius:5px;position:relative}
+.bar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.chg .d{font:500 13px "JetBrains Mono",monospace;white-space:nowrap;text-align:right}
+.chg .note{grid-column:1/-1;color:var(--mute);font-size:13px;margin:-2px 0 6px}
+.up{color:var(--warn)}.down{color:var(--info)}
+.rc{background:var(--head);color:var(--headink);border-radius:12px;padding:18px}
+.rc p{font:500 19px/1.35 "Space Grotesk",sans-serif;margin:10px 0 14px}
+.rc ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rc li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px}
+.rc .k{font-weight:700}.rc .yes{color:#4fd18b}.rc .no{color:#ffb547}.rc .x{color:#8fb2c0}
+.tag{font:700 12px Inter,sans-serif;padding:4px 8px;border-radius:6px;background:var(--acc);color:#fff}
+.tag.g{background:#16465a}
+.act{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:10px}
+.act h3{margin:0;font:600 16px/1.3 Inter,sans-serif;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.act ol{margin:0;padding-left:22px;display:grid;gap:8px}
+.cmd{display:flex;gap:8px;align-items:flex-start;margin-top:4px}
+.cmd pre{flex:1;margin:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chk{font-size:13.5px;color:var(--mute)}.chk b{color:var(--ink)}
+.tl{display:grid;gap:0}
+.tl div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.tl time{font:500 13px "JetBrains Mono",monospace;color:var(--mute)}
+details summary{cursor:pointer;color:var(--mute)}
+.small{font-size:13px;color:var(--mute)}
+footer{color:var(--mute);font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(12px + 7em);text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:12px}.stack td:empty{display:none}.tl div{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent.replace(/[↑↓]/g,'').trim()||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div id="hd"></div>
+  <nav aria-label="Reports">
+    <a href="#daily" id="nav-daily">Daily report</a>
+    <a href="#incident" id="nav-incident">INC-0042 investigation</a>
+  </nav>
+</div></header>
+
+<main class="band"><div class="wrap">
+
+<div id="v-daily">
+  <section style="margin-top:0">
+    <h2>Categories</h2>
+    <div class="cats" id="cats"></div>
+  </section>
+  <section>
+    <h2>Findings</h2>
+    <div class="tools">
+      <div id="d-sev" role="group" aria-label="Severity"></div>
+      <select id="d-host" aria-label="Host"></select>
+      <input type="search" id="d-q" placeholder="Filter component or finding" aria-label="Filter">
+    </div>
+    <div class="tbl scroll"><table class="stack" id="d-tab"></table></div>
+  </section>
+  <div class="grid2">
+    <section>
+      <h2>Trends, 7 days (daily averages)</h2>
+      <div class="panel spk" id="chg"></div>
+    </section>
+    <section>
+      <h2>Watch and open incidents</h2>
+      <div class="panel" id="watch"></div>
+    </section>
+  </div>
+  <section>
+    <h2>What the analyst needs</h2>
+    <div class="tbl scroll"><table class="stack need" id="d-need"></table></div>
+  </section>
+</div>
+
+<div id="v-incident" hidden>
+  <section style="margin-top:0" class="grid2">
+    <div class="rc" id="rc"></div>
+    <div>
+      <h2>Timeline</h2>
+      <div class="panel tl" id="tl"></div>
+    </div>
+  </section>
+  <section>
+    <h2>Findings</h2>
+    <div class="tools">
+      <div id="i-sev" role="group" aria-label="Severity"></div>
+      <select id="i-host" aria-label="Host"></select>
+      <input type="search" id="i-q" placeholder="Filter component or finding" aria-label="Filter">
+    </div>
+    <div class="tbl scroll"><table class="stack" id="i-tab"></table></div>
+  </section>
+  <section>
+    <h2>Recommended actions</h2>
+    <div class="grid2" id="acts"></div>
+  </section>
+  <section>
+    <h2>Evidence log</h2>
+    <div class="tbl scroll"><table class="stack" id="evl"></table></div>
+  </section>
+  <section>
+    <h2>What the investigator needs</h2>
+    <div class="tbl scroll"><table class="stack need" id="i-need"></table></div>
+  </section>
+</div>
+
+<footer><p id="ft"></p><p>Synthetic demonstration data.</p></footer>
+</div></main>
+
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const SEV={crit:['CRIT',0],warn:['WARN',1],info:['INFO',2],ok:['OK',3],na:['N/A',4]};
+const pill=s=>`<span class="sev s-${s}">${SEV[s][0]}</span>`;
+
+const need=[
+  ['Retention','Unknown expiry','Export job settings','Estimate reclaimable space'],
+  ['Import size','No byte count','Record input bytes','Predict next peak'],
+  ['Snapshots','Unknown ownership','Label snapshots','Attribute growth'],
+  ['Quota','No limit series','Collect volume quotas','Warn before failure']];
+const D={
+  title:'Homelab health',when:'14 May 2025',overall:'warn',window:'3 days',model:'Example analyst',dur:'38 s',tok:'8k tokens',
+  kpis:[['Categories',8],['Warnings',1,1],['Changes',6],['Watching',3],['Open',0]],
+  cats:[
+    ['CPU','ok','Peak 52% on batch'],['Memory','ok','6 GB available'],
+    ['Disk','warn','pool-a +6 points in 3 days'],['Disk health','ok','0 new errors'],
+    ['Temperature','ok','Peak 59 °C'],['Network','ok','0 packets dropped'],
+    ['Proxmox','ok','6 active guests online'],['Host','info','Cache in maintenance']],
+  rows:[
+    ['pve-lab','pool-a','55 → 61% in 3 days','warn'],
+    ['batch','Writes','2 → 9 MB/s during import','info'],
+    ['worker-vm','Network','Traffic doubled to 6 MB/s','info'],
+    ['cache','State','Planned maintenance','info'],
+    ['pve-lab','Temperature','59 °C peak','ok'],
+    ['worker-vm','Root volume','38% used','ok'],
+    ['resolver','DNS','0 failed checks','ok'],
+    ['web','CPU','Peak 19%','ok']],
+  changes:[
+    ['pve-lab','pool-a',[51,52,52,54,55,58,61],'%','Check import retention'],
+    ['batch','Writes',[1,1,2,2,2,6,9],' MB/s','Import window'],
+    ['worker-vm','Traffic',[2,3,2,3,3,5,6],' MB/s','File transfers'],
+    ['batch','CPU',[10,12,8,11,12,33,45],'%','Parallel jobs'],
+    ['pve-lab','Temperature',[50,50,51,52,52,55,58],' °C','Load correlated'],
+    ['web','CPU',[8,9,6,7,9,14,16],'%','New requests']],
+  watch:['Pool growth','Import duration','Batch CPU'],incidents:[],need
+};
+const I={
+  code:'INC-0042',host:'pve-lab',title:'Storage growth on pool-a',status:'Diagnosed',conf:'medium',model:'Example investigator',
+  dur:'52 s',tok:'12k tokens',opened:'14 May 2025 · 09:00',
+  kpis:[['Growth','+6 pt',1],['Findings',8],['Actions',4],['Checks',16]],
+  rc:{kind:'Hypothesis',text:'Batch imports may be retaining temporary files. Pool usage rose from 55% to 61% while the import ran.',
+    items:[['yes','Writes rose to 9 MB/s on batch','E2'],['yes','Pool usage increased for three days','E1'],
+      ['no','Temporary files may have missed expiry','E3'],['x','No concurrent backup job','E4'],['x','No new disk errors','E5']]},
+  rows:[
+    ['pve-lab','pool-a','+6 points in 3 days','warn','E1'],
+    ['batch','Write rate','2 → 9 MB/s','warn','E2'],
+    ['batch','Cleanup','2 retries','warn','E3'],
+    ['batch','CPU','45% average','info','E6'],
+    ['worker-vm','Traffic','6 MB/s','info','E7'],
+    ['pve-lab','Disk','0 new errors','ok','E5'],
+    ['resolver','DNS','No outages','ok','E8'],
+    ['web','Memory','No swap pressure','ok','E9']],
+  acts:[
+    {kind:'Gather data',pri:'P1',title:'Measure staging growth',risk:'Low',steps:['Record volume size.','Compare before and after the next job.'],verify:'Growth matches staged bytes.'},
+    {kind:'Fix',pri:'P2',title:'Review expiry failures',risk:'Low',steps:['Inspect retry logs.','Confirm the intended retention window.'],verify:'Expiry completes on schedule.'},
+    {kind:'Fix',pri:'P2',title:'Limit concurrent imports',risk:'Longer queue',steps:['Test a smaller batch in staging.'],verify:'Peak writes decrease.'},
+    {kind:'Prevent',pri:'P3',title:'Track staging space',risk:'Low',steps:['Add a staging size metric.'],verify:'A new series appears.'}],
+  tl:[['12 May','Pool at 55%'],['13 May','First retry'],['08:00','Import started'],['08:45','Second retry'],['09:00','Growth detected'],['09:01','Checks completed']],
+  ev:['prometheus.promql','prometheus.guest_io','loki.recent_errors','proxmox.recent_tasks','prometheus.promql','prometheus.guest_resources','prometheus.promql','kuma.monitor_status','prometheus.memory_pressure','prometheus.host_health','prometheus.filesystems','prometheus.temperatures','prometheus.cpu_pressure','prometheus.network_errors','prometheus.scrape_health','prometheus.active_alerts']
+    .map((call,i)=>['E'+(i+1),i<4?'baseline':'agent',call,['pve-lab','batch','batch','pve-lab','pve-lab','batch','worker-vm','resolver','web'][i]||'pve-lab','3d',1,30+7*i]),need
+};
+
+const kpis=(k)=>`<div class="kpis">${k.map(([l,n,hot])=>`<div class="kpi${hot?' hot':''}"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div>`;
+const header=(v)=> v==='daily'
+  ? `<h1>${esc(D.title)} · ${esc(D.when)}</h1>
+     <div class="meta"><span>${pill(D.overall)}</span><span>window <b>${esc(D.window)}</b></span><span>model <b>${esc(D.model)}</b></span><span>${esc(D.dur)}</span><span>${esc(D.tok)}</span></div>${kpis(D.kpis)}`
+  : `<h1>${esc(I.code)} · ${esc(I.title)}</h1>
+     <div class="meta"><span>host <b>${esc(I.host)}</b></span><span>opened <b>${esc(I.opened)}</b></span><span>status <b>${esc(I.status)}</b></span><span>model <b>${esc(I.model)}</b></span><span>${esc(I.dur)}</span><span>${esc(I.tok)}</span></div>${kpis(I.kpis)}`;
+
+/* findings table: filter by severity chips, host select and text; sort by any column */
+function findings(p, rows, withEv){
+  const st={sev:'all',host:'',q:'',key:3,dir:1};
+  const sevs=['all','crit','warn','info','ok'];
+  const chips=document.getElementById(p+'-sev'), hs=document.getElementById(p+'-host'), q=document.getElementById(p+'-q'), tab=document.getElementById(p+'-tab');
+  const count=s=>s==='all'?rows.length:rows.filter(r=>r[3]===s).length;
+  chips.innerHTML=sevs.map(s=>`<button class="chip" id="${p}-c-${s}" data-s="${s}" aria-pressed="${s==='all'}">${s==='all'?'All':SEV[s][0]} ${count(s)}</button>`).join(' ');
+  hs.innerHTML=`<option value="">All hosts</option>`+[...new Set(rows.map(r=>r[0]))].sort().map(h=>`<option>${esc(h)}</option>`).join('');
+  const cols=['Host','Component','Finding','Severity'].concat(withEv?['Evidence']:[]);
+  function draw(){
+    const t=st.q.toLowerCase();
+    const list=rows.filter(r=>(st.sev==='all'||r[3]===st.sev)&&(!st.host||r[0]===st.host)&&(!t||(r[1]+' '+r[2]).toLowerCase().includes(t)))
+      .sort((a,b)=>{const x=st.key===3?SEV[a[3]][1]-SEV[b[3]][1]:String(a[st.key]).localeCompare(b[st.key]);return (x||SEV[a[3]][1]-SEV[b[3]][1])*st.dir});
+    tab.innerHTML=`<thead><tr>${cols.map((c,i)=>`<th aria-sort="${st.key===i?(st.dir>0?'ascending':'descending'):'none'}"><button data-k="${i}">${c}</button></th>`).join('')}</tr></thead><tbody>`+
+      (list.length?list.map(r=>`<tr class="f-${r[3]}"><td class="h">${esc(r[0])}</td><td class="c">${esc(r[1])}</td><td>${esc(r[2])}</td><td>${pill(r[3])}</td>${withEv?`<td class="mono ev">${esc(r[4])}</td>`:''}</tr>`).join('')
+        :`<tr><td colspan="${cols.length}" class="empty">No findings match.</td></tr>`)+`</tbody>`;
+  }
+  chips.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.sev=b.dataset.s;chips.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+  hs.addEventListener('change',()=>{st.host=hs.value;draw()});
+  q.addEventListener('input',()=>{st.q=q.value;draw()});
+  tab.addEventListener('click',e=>{const b=e.target.closest('th button');if(!b)return;const k=+b.dataset.k;st.dir=st.key===k?-st.dir:1;st.key=k;draw()});
+  draw();
+}
+
+/* daily view */
+document.getElementById('cats').innerHTML=D.cats.map(([n,s,v])=>`<div class="cat"><div class="t">${esc(n)} ${pill(s)}</div><div class="v">${esc(v)}</div></div>`).join('');
+findings('d', D.rows, false);
+const spark=(d)=>{const w=160,h=34,lo=Math.min(...d),hi=Math.max(...d),sp=(hi-lo)||1;
+  const pts=d.map((v,i)=>[i*w/(d.length-1),h-3-(v-lo)/sp*(h-6)]);
+  const last=pts[pts.length-1];
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(d.join(', '))}"><polyline fill="none" stroke="var(--mute)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${pts.map(p=>p.join(',')).join(' ')}"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="var(--acc)"/></svg>`};
+document.getElementById('chg').innerHTML=D.changes.map(([h,m,d,u,note])=>{
+  const a=d[0],b=d[d.length-1],up=b>a;
+  return `<div><b>${esc(h)}</b> · ${esc(m)}</div>${spark(d)}
+    <div class="d ${up?'up':'down'}">${esc(a)} → ${esc(b)} ${esc(u)}</div>
+    <div class="note">${esc(note)}</div>`}).join('');
+const needs=(id,rows)=>{document.getElementById(id).innerHTML=`<thead><tr><th>Need</th><th>Why</th><th>How</th><th>Gain</th></tr></thead><tbody>`+
+  rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody>`};
+needs('d-need',D.need);
+document.getElementById('watch').innerHTML=`<p class="small" style="margin-top:0">Watch</p><ul>${D.watch.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
+  <p class="small">Open incidents</p><p style="margin-bottom:0">${D.incidents.length?'':'None open.'}</p>`;
+
+/* incident view */
+const RCI={yes:['✓','yes'],no:['?','no'],x:['×','x']};
+document.getElementById('rc').innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>Root cause</b><span class="tag">${esc(I.rc.kind)}</span><span class="tag g">confidence ${esc(I.conf)}</span></div>
+  <p>${esc(I.rc.text)}</p><ul>${I.rc.items.map(([k,t,e])=>`<li><span class="k ${RCI[k][1]}">${RCI[k][0]}</span><span>${esc(t)}</span><span class="mono x">${esc(e)}</span></li>`).join('')}</ul>`;
+document.getElementById('tl').innerHTML=I.tl.map(([t,x])=>`<div><time>${esc(t)}</time><span>${esc(x)}</span></div>`).join('');
+findings('i', I.rows, true);
+document.getElementById('acts').innerHTML=I.acts.map((a,ai)=>`<div class="act">
+  <h3><span class="tag${a.kind==='Fix'?'':' g'}">${esc(a.kind)}</span><span class="mono">${esc(a.pri)}</span>${esc(a.title)}</h3>
+  <div class="small">risk: ${esc(a.risk)}</div>
+  <ol>${a.steps.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>
+  <div class="chk"><b>Check:</b> ${esc(a.verify)}</div></div>`).join('');
+document.getElementById('evl').innerHTML=`<thead><tr><th>Id</th><th>Phase</th><th>Call</th><th>Target</th><th>Range</th><th>Result</th><th>ms</th></tr></thead><tbody>`+
+  I.ev.map(([id,ph,call,tg,rg,ok,ms])=>`<tr><td class="mono">${esc(id)}</td><td>${esc(ph)}</td><td class="mono">${esc(call)}</td><td>${esc(tg)}</td><td>${esc(rg)}</td><td>${pill(ok?'ok':'crit').replace(ok?'OK':'CRIT',ok?'ok':'failed')}</td><td class="mono">${ms?esc(ms):''}</td></tr>`).join('')+`</tbody>`;
+needs('i-need',I.need);
+
+/* views on the hash */
+function show(){
+  const v=location.hash==='#incident'?'incident':'daily';
+  document.getElementById('v-daily').hidden=v!=='daily';
+  document.getElementById('v-incident').hidden=v!=='incident';
+  document.getElementById('nav-daily').toggleAttribute('aria-current',v==='daily');
+  document.getElementById('nav-incident').toggleAttribute('aria-current',v==='incident');
+  if(v==='daily')document.getElementById('nav-daily').setAttribute('aria-current','page');else document.getElementById('nav-incident').setAttribute('aria-current','page');
+  document.getElementById('hd').innerHTML=header(v);
+  document.getElementById('ft').textContent=v==='daily'?'Daily report · Example data':'Incident report · Example data';
+}
+addEventListener('hashchange',show);show();
+}
+</script>
+</body>
+</html>

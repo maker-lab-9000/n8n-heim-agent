@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "entity.schema.json",
+  "title": "Inventory entity (host, guest, service or storage)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "kind": { "enum": ["node", "vm", "lxc", "service", "storage", "external"] },
+    "title": { "type": "string" },
+    "short": { "type": "string", "maxLength": 7, "description": "Name in Telegram tables (7 characters); default: the id" },
+    "description": { "type": "string" },
+    "parent": { "type": "string" },
+    "lifecycle": { "enum": ["active", "maintenance", "disabled"], "default": "active" },
+    "criticality": { "enum": ["low", "medium", "high", "critical"], "default": "medium" },
+    "runtime": { "enum": ["docker", "systemd", "ha-addon", "bare", "other"] },
+    "vmid": { "type": "integer" },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ip": { "type": "string" },
+        "hostname": { "type": "string" },
+        "ports": { "type": "array", "items": { "type": "integer" } }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vcpu": { "type": "number" },
+        "memory_gb": { "type": "number" },
+        "disk_gb": { "type": "number" },
+        "threads": { "type": "number" }
+      }
+    },
+    "storage": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "depends_on": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "observability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prometheus": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job"],
+            "properties": {
+              "job": { "type": "string" },
+              "instance": { "type": "string" },
+              "kind": { "enum": ["node_exporter", "cadvisor", "pve", "smartctl", "app", "other"] }
+            }
+          }
+        },
+        "loki": { "type": "string", "description": "LogQL stream selector, e.g. {host=\"model\"}" },
+        "kuma": { "type": "array", "items": { "type": "string" } },
+        "pve_id": { "type": "string", "pattern": "^(qemu|lxc|node|storage)/.+$" },
+        "cadvisor_name": { "type": "string" },
+        "systemd_unit": { "type": "string" },
+        "expect_logs": { "type": "boolean", "description": "Observability audit: is no log line in audit.log_max_age_minutes a fault? Default: true for hosts and guests, false for services (many log only now and then)." },
+        "expect_metrics": { "type": "boolean", "default": true }
+      }
+    },
+    "capabilities": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "knowledge": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "known_failure_modes": { "type": "array", "items": { "type": "string" } },
+    "tags": { "type": "array", "items": { "type": "string" } }
+  }
+}

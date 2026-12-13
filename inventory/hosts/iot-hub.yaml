@@ -1,0 +1,13 @@
+id: iot-hub
+kind: vm
+vmid: 402
+parent: pve-lab
+network:
+  ip: 192.0.2.30
+observability:
+  pve_id: qemu/402
+  prometheus:
+    - job: node
+      instance: 192.0.2.30:9100
+      kind: node_exporter
+  loki: '{host="iothub"}'

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "queries.schema.json",
+  "type": "object",
+  "required": ["window", "queries"],
+  "properties": {
+    "window": {
+      "type": "object", "required": ["days", "step"],
+      "properties": { "days": { "type": "integer", "minimum": 1 }, "analysis_days": { "type": "integer", "minimum": 1 }, "step": { "type": "string" } }
+    },
+    "queries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["qid", "category", "label", "dir", "promql"],
+        "properties": {
+          "qid": { "type": "string" },
+          "category": { "type": "string" },
+          "label": { "type": "string" },
+          "unit": { "type": "string" },
+          "dir": { "enum": ["high", "low", "one", "zero", "info", "vmup"] },
+          "warn": { "type": ["number", "null"] },
+          "crit": { "type": ["number", "null"] },
+          "promql": { "type": "string" }
+        }
+      }
+    }
+  }
+}

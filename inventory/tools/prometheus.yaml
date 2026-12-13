@@ -1,0 +1,144 @@
+# Fixed-shape Prometheus functions for the agent. Placeholders come from the
+# target entity: ${instance} (its node_exporter instance), ${pve_id}, ${cadvisor_name},
+# ${systemd_unit}, ${hv_instance} (the hypervisor's node_exporter), ${window} (e.g. 30m).
+# mode: instant | range. Range results are summarized (current/avg/min/max/baseline/trend).
+tool: prometheus
+description: Read-only Prometheus queries. Each result is summarized; raw datapoints are never returned.
+functions:
+  host_health:
+    description: CPU busy %, load per core, memory available %, swap used %, fullest filesystem % and scrape health of a host with node_exporter.
+    requires: [instance]
+    mode: range
+    default_range: 1h
+    queries:
+      cpu_busy_pct: 100 * (1 - avg(rate(node_cpu_seconds_total{instance="${instance}",mode="idle"}[5m])))
+      load15_per_core: node_load15{instance="${instance}"} / count(node_cpu_seconds_total{instance="${instance}",mode="idle"})
+      mem_available_pct: 100 * node_memory_MemAvailable_bytes{instance="${instance}"} / node_memory_MemTotal_bytes{instance="${instance}"}
+      swap_used_pct: 100 * (1 - node_memory_SwapFree_bytes{instance="${instance}"} / clamp_min(node_memory_SwapTotal_bytes{instance="${instance}"}, 1))
+      fs_max_used_pct: max(100 * (1 - node_filesystem_avail_bytes{instance="${instance}",fstype!~"tmpfs|overlay|squashfs|virtiofs"} / node_filesystem_size_bytes{instance="${instance}",fstype!~"tmpfs|overlay|squashfs|virtiofs"}))
+      up: up{instance="${instance}"}
+  cpu_pressure:
+    description: CPU busy %, CPU pressure stall (PSI), blocked processes and context switches.
+    requires: [instance]
+    mode: range
+    default_range: 1h
+    queries:
+      cpu_busy_pct: 100 * (1 - avg(rate(node_cpu_seconds_total{instance="${instance}",mode="idle"}[5m])))
+      cpu_psi_waiting: rate(node_pressure_cpu_waiting_seconds_total{instance="${instance}"}[5m])
+      procs_blocked: node_procs_blocked{instance="${instance}"}
+      iowait_pct: 100 * avg(rate(node_cpu_seconds_total{instance="${instance}",mode="iowait"}[5m]))
+  memory_pressure:
+    description: Memory available, swap, memory PSI and OOM kills.
+    requires: [instance]
+    mode: range
+    default_range: 1h
+    queries:
+      mem_available_gb: node_memory_MemAvailable_bytes{instance="${instance}"} / 1e9
+      swap_used_gb: (node_memory_SwapTotal_bytes{instance="${instance}"} - node_memory_SwapFree_bytes{instance="${instance}"}) / 1e9
+      mem_psi_waiting: rate(node_pressure_memory_waiting_seconds_total{instance="${instance}"}[5m])
+      oom_kills: increase(node_vmstat_oom_kill{instance="${instance}"}[5m])
+  filesystems:
+    description: Used % and free GB per mountpoint.
+    requires: [instance]
+    mode: instant
+    queries:
+      used_pct: 100 * (1 - node_filesystem_avail_bytes{instance="${instance}",fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{instance="${instance}",fstype!~"tmpfs|overlay|squashfs"})
+      free_gb: node_filesystem_avail_bytes{instance="${instance}",fstype!~"tmpfs|overlay|squashfs"} / 1e9
+  disk_latency_by_role:
+    description: Physical disk read/write latency (ms), utilisation % and throughput on the hypervisor, named by disk role.
+    mode: range
+    default_range: 1h
+    queries:
+      write_latency_ms: 1000 * (rate(node_disk_write_time_seconds_total{instance="${hv_instance}",device!~"dm-.*"}[5m]) / clamp_min(rate(node_disk_writes_completed_total{instance="${hv_instance}",device!~"dm-.*"}[5m]), 0.001)) * on(device) group_left(disk) homelab:disk_role:info
+      read_latency_ms: 1000 * (rate(node_disk_read_time_seconds_total{instance="${hv_instance}",device!~"dm-.*"}[5m]) / clamp_min(rate(node_disk_reads_completed_total{instance="${hv_instance}",device!~"dm-.*"}[5m]), 0.001)) * on(device) group_left(disk) homelab:disk_role:info
+      util_pct: 100 * rate(node_disk_io_time_seconds_total{instance="${hv_instance}",device!~"dm-.*"}[5m]) * on(device) group_left(disk) homelab:disk_role:info
+      write_mb_s: rate(node_disk_written_bytes_total{instance="${hv_instance}",device!~"dm-.*"}[5m]) / 1e6 * on(device) group_left(disk) homelab:disk_role:info
+  guest_io:
+    description: Disk read/write MB/s per Proxmox guest (top 10) - who is loading the disks.
+    mode: range
+    default_range: 1h
+    queries:
+      write_mb_s: topk(10, rate(pve_disk_written_bytes[5m]) / 1e6 * on(id) group_left(name) pve_guest_info)
+      read_mb_s: topk(10, rate(pve_disk_read_bytes[5m]) / 1e6 * on(id) group_left(name) pve_guest_info)
+  guest_resources:
+    description: Hypervisor view of one VM/CT - up, CPU (fraction of its cores), memory used vs allocated, root disk used.
+    requires: [pve_id]
+    mode: range
+    default_range: 1h
+    queries:
+      up: pve_up{id="${pve_id}"}
+      cpu_ratio: pve_cpu_usage_ratio{id="${pve_id}"}
+      mem_used_pct: 100 * pve_memory_usage_bytes{id="${pve_id}"} / pve_memory_size_bytes{id="${pve_id}"}
+      disk_used_pct: 100 * pve_disk_usage_bytes{id="${pve_id}"} / clamp_min(pve_disk_size_bytes{id="${pve_id}"}, 1)
+  top_guests:
+    description: Top Proxmox guests by CPU and memory right now.
+    mode: instant
+    queries:
+      cpu_ratio: topk(8, pve_cpu_usage_ratio * on(id) group_left(name) pve_guest_info)
+      mem_gb: topk(8, pve_memory_usage_bytes / 1e9 * on(id) group_left(name) pve_guest_info)
+  container_resources:
+    description: cAdvisor CPU cores, working-set memory, restarts and filesystem use of one Docker container.
+    requires: [cadvisor_name]
+    mode: range
+    default_range: 1h
+    queries:
+      cpu_cores: sum(rate(container_cpu_usage_seconds_total{name="${cadvisor_name}"}[5m]))
+      mem_mb: container_memory_working_set_bytes{name="${cadvisor_name}"} / 1e6
+      restarts_30m: changes(container_start_time_seconds{name="${cadvisor_name}"}[30m])
+      fs_gb: container_fs_usage_bytes{name="${cadvisor_name}"} / 1e9
+  top_containers:
+    description: Top Docker containers by CPU, memory and restarts (cAdvisor).
+    mode: instant
+    queries:
+      cpu_cores: topk(8, sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[5m])))
+      mem_mb: topk(8, container_memory_working_set_bytes{name!=""} / 1e6)
+      restarts_1h: topk(5, changes(container_start_time_seconds{name!=""}[1h]) > 0)
+  systemd_units:
+    description: State of the watched systemd units on a host or LXC (node_exporter systemd collector).
+    requires: [instance]
+    mode: instant
+    queries:
+      active: node_systemd_unit_state{instance="${instance}",state="active"}
+      failed: node_systemd_unit_state{instance="${instance}",state="failed"} == 1
+  network_errors:
+    description: Receive/transmit errors and drops per interface.
+    requires: [instance]
+    mode: range
+    default_range: 1h
+    queries:
+      rx_errs: rate(node_network_receive_errs_total{instance="${instance}",device!~"veth.*|lo"}[5m])
+      tx_errs: rate(node_network_transmit_errs_total{instance="${instance}",device!~"veth.*|lo"}[5m])
+      rx_drop: rate(node_network_receive_drop_total{instance="${instance}",device!~"veth.*|lo"}[5m])
+  temperatures:
+    description: Hypervisor CPU and drive temperatures (C) by sensor / disk role.
+    mode: range
+    default_range: 6h
+    queries:
+      cpu_c: max(node_hwmon_temp_celsius{instance="${hv_instance}",chip=~".*k10temp.*|.*coretemp.*"})
+      drive_c: smartctl_device_temperature{temperature_type="current"} * on(device) group_left(disk) homelab:disk_role:info
+  gpu_status:
+    description: iGPU presence, busy % and GTT memory used vs size on the hypervisor.
+    mode: range
+    default_range: 1h
+    queries:
+      card_present: count(node_drm_card_info{instance="${hv_instance}"})
+      busy_pct: node_drm_gpu_busy_percent{instance="${hv_instance}"}
+      gtt_used_pct: 100 * node_drm_memory_gtt_used_bytes{instance="${hv_instance}"} / node_drm_memory_gtt_size_bytes{instance="${hv_instance}"}
+  scrape_health:
+    description: up and last scrape duration for every target of the entity (missing metrics).
+    mode: instant
+    queries:
+      up: up{instance=~"${instance_regex}"}
+      scrape_s: scrape_duration_seconds{instance=~"${instance_regex}"}
+  active_alerts:
+    description: All alerts firing now in Prometheus, with labels and since when.
+    mode: alerts
+  promql:
+    description: Fallback - any PromQL expression (instant, or range with range=30m..7d). Use only when no fixed function fits.
+    mode: range
+    default_range: 1h
+    limit: 50
+  discover_metrics:
+    description: List metric names matching a substring (e.g. "pve_disk"), to avoid guessing names.
+    mode: discover
+    limit: 60

@@ -1,0 +1,11 @@
+id: pve-lab
+kind: node
+network:
+  ip: 192.0.2.2
+observability:
+  pve_id: node/pve-lab
+  prometheus:
+    - job: proxmox-host-node-exporter
+      instance: 192.0.2.2:9100
+      kind: node_exporter
+  loki: '{host="pve-lab"}'

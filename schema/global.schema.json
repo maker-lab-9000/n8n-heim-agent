@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "global.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["environment", "endpoints", "credentials", "telegram", "models", "budgets"],
+  "properties": {
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "hypervisor", "timezone", "summary"],
+      "properties": {
+        "name": { "type": "string" },
+        "hypervisor": { "type": "string", "description": "entity id of the Proxmox node" },
+        "timezone": { "type": "string" },
+        "summary": { "type": "string", "description": "Level-1 context, always in the system prompt (keep under ~500 tokens)" },
+        "lan_cidr": { "type": "string" }
+      }
+    },
+    "endpoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prometheus", "loki"],
+      "properties": {
+        "prometheus": { "type": "string" },
+        "loki": { "type": "string" },
+        "alertmanager": { "type": "string" },
+        "grafana": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string" },
+            "prometheus_uid": { "type": "string" },
+            "loki_uid": { "type": "string" }
+          }
+        },
+        "proxmox": {
+          "type": "object", "additionalProperties": false, "required": ["url", "node"],
+          "properties": { "url": { "type": "string" }, "node": { "type": "string" }, "verify_tls": { "type": "boolean", "default": true, "description": "Verify Proxmox certificates in diagnostics and inventory sync." } }
+        },
+        "home_assistant": {
+          "type": "object", "additionalProperties": false, "required": ["url"],
+          "properties": { "url": { "type": "string" } }
+        },
+        "uptime_kuma": {
+          "type": "object", "additionalProperties": false, "required": ["url"],
+          "properties": { "url": { "type": "string" }, "host": { "type": "string", "description": "entity id Kuma runs on" } }
+        },
+        "local_llm": {
+          "type": "object", "additionalProperties": false, "required": ["base_url", "model"],
+          "properties": { "base_url": { "type": "string" }, "model": { "type": "string" }, "host": { "type": "string" } }
+        },
+        "n8n_api": {
+          "type": "object", "additionalProperties": false, "required": ["url"],
+          "description": "n8n's own public API as reached from inside n8n; with credentials.n8n_api, HLA 47 records model token usage",
+          "properties": { "url": { "type": "string" } }
+        },
+        "report_page": {
+          "type": "object", "additionalProperties": false, "required": ["url"],
+          "description": "HLA 48's webhook URL as a phone opens it (private DNS name or LAN address); Telegram reports link to it. https also gets a button",
+          "properties": { "url": { "type": "string", "pattern": "^https?://" } }
+        }
+      }
+    },
+    "credentials": {
+      "type": "object",
+      "description": "n8n credential NAMES (never secrets)",
+      "additionalProperties": { "type": "string" },
+      "required": ["postgres"]
+    },
+    "telegram": {
+      "type": "object", "additionalProperties": false, "required": ["chat_id", "allowed_user_ids"],
+      "properties": {
+        "chat_id": { "type": ["string", "integer"] },
+        "token_env": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "n8n environment variable holding the bot token (the Bot API needs it in the URL path, which credentials cannot provide)" },
+        "allowed_user_ids": { "type": "array", "items": { "type": ["string", "integer"] } },
+        "allowed_chat_ids": { "type": "array", "items": { "type": ["string", "integer"] } },
+        "summary_only": { "type": "boolean", "description": "Suppress joined and escalated notifications. Reports are still sent." },
+        "dashboard_url": { "type": "string" }
+      }
+    },
+    "models": {
+      "type": "object", "additionalProperties": false, "required": ["investigator", "daily_analyst"],
+      "properties": {
+        "investigator": { "$ref": "#/$defs/route" },
+        "daily_analyst": { "$ref": "#/$defs/route" },
+        "cloud_allowed_default": { "type": "boolean" },
+        "providers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["model"],
+            "properties": {
+              "model": { "type": "string" },
+              "via": { "enum": ["native", "openrouter"], "description": "deepseek only: the DeepSeek API (native, default) or OpenRouter (credential of type OpenRouter, model like deepseek/deepseek-v4-flash-0731)" },
+              "cloud": { "type": "boolean" },
+              "max_tokens": { "type": "integer" },
+              "timeout_s": { "type": "integer" },
+              "price_in": { "type": "number", "description": "per million tokens" },
+              "price_out": { "type": "number" }
+            }
+          }
+        },
+        "local_guard": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "max_host_cpu_pct": { "type": "number" },
+            "min_host_mem_available_gb": { "type": "number" }
+          }
+        }
+      }
+    },
+    "budgets": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "max_tool_calls": { "type": "integer" },
+        "max_minutes": { "type": "integer" },
+        "max_range_hours": { "type": "integer" },
+        "max_log_lines": { "type": "integer" },
+        "max_series": { "type": "integer" },
+        "max_result_chars": { "type": "integer" },
+        "max_concurrent_investigations": { "type": "integer" }
+      }
+    },
+    "correlation": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "window_minutes": { "type": "integer" }, "dependency_depth": { "type": "integer" } }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "knowledge_cap_chars": { "type": "integer" },
+        "history_incidents": { "type": "integer" },
+        "dependency_depth": { "type": "integer" }
+      }
+    },
+    "redaction": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "patterns": { "type": "array", "items": { "type": "string" } },
+        "ha_entity_denylist": { "type": "array", "items": { "type": "string" } },
+        "document_services": { "type": "array", "items": { "type": "string" } },
+        "keep_lan_ips": { "type": "boolean" }
+      }
+    },
+    "schedules": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "daily_trends": { "type": "array", "items": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" } },
+        "audit_minutes": { "type": "integer" },
+        "kuma_poll_minutes": { "type": "integer" },
+        "telegram_poll_seconds": { "type": "integer" },
+        "inventory_sync": { "type": "string" }
+      }
+    },
+    "audit": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "log_max_age_minutes": { "type": "integer" }, "heartbeat_tag": { "type": "string" } }
+    },
+    "alert_rules_file": { "type": "string", "description": "optional path to a Prometheus rules file; build checks every qid has a category" }
+  },
+  "$defs": {
+    "route": {
+      "type": "object", "additionalProperties": false, "required": ["chain"],
+      "properties": { "chain": { "type": "array", "items": { "type": "string" }, "minItems": 1 } }
+    }
+  }
+}

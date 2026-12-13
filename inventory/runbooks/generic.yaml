@@ -1,0 +1,7 @@
+id: generic
+title: Anything else / manual investigation
+categories: [other]
+baseline:
+  - {tool: prometheus, function: active_alerts}
+  - {tool: prometheus, function: host_health, target: hypervisor, range: 1h}
+  - {tool: loki, function: recent_errors, range: 1h}

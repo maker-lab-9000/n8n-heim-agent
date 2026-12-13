@@ -1,0 +1,12 @@
+id: cpu
+title: High CPU / load
+categories: [cpu]
+baseline:
+  - {tool: prometheus, function: cpu_pressure, range: 1h}
+  - {tool: prometheus, function: top_guests, target: hypervisor}
+  - {tool: prometheus, function: top_containers}
+  - {tool: proxmox, function: recent_tasks, target: hypervisor}
+hints:
+  - Separate guest CPU from host CPU - a guest can be starved by a noisy neighbour on the host.
+  - High iowait with moderate CPU points at storage, not compute.
+  - Check whether a backup (vzdump) or a batch job started at the onset.

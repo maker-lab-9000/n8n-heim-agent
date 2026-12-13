@@ -1,0 +1,15 @@
+id: batch
+kind: vm
+vmid: 404
+parent: pve-lab
+network:
+  ip: 192.0.2.44
+observability:
+  pve_id: qemu/404
+  prometheus:
+    - job: node
+      instance: 192.0.2.44:9100
+      kind: node_exporter
+  loki: '{host="batch"}'
+storage:
+  - pool-a

@@ -1,0 +1,13 @@
+id: availability
+title: Service / guest unavailable
+categories: [availability, container]
+baseline:
+  - {tool: kuma, function: monitor_status}
+  - {tool: proxmox, function: guest_status, target: guest}
+  - {tool: prometheus, function: systemd_units, target: guest}
+  - {tool: loki, function: recent_errors, range: 1h}
+  - {tool: prometheus, function: host_health, target: hypervisor, range: 1h}
+hints:
+  - Check the dependency chain bottom-up - host, guest, runtime, dependencies, the service itself.
+  - Several services down at once points at the host, storage, DNS (resolver) or the network.
+  - A container restart loop shows as repeated starts in container_resources.restarts_30m.

@@ -1,0 +1,9 @@
+id: network
+title: Network errors / traffic spikes
+categories: [network]
+baseline:
+  - {tool: prometheus, function: network_errors, range: 3h}
+  - {tool: prometheus, function: network_errors, target: hypervisor, range: 3h}
+  - {tool: loki, function: recent_errors, range: 1h}
+hints:
+  - Guest traffic flows through the host bridge - correlate guest NIC errors with the host's.

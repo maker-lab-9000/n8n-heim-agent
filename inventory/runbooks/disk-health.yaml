@@ -1,0 +1,10 @@
+id: disk-health
+title: SMART / disk health / temperature
+categories: [diskHealth, temperature]
+baseline:
+  - {tool: prometheus, function: disk_latency_by_role, target: hypervisor, range: 6h}
+  - {tool: prometheus, function: temperatures, target: hypervisor, range: 24h}
+  - {tool: loki, function: kernel_events, target: hypervisor, range: 24h}
+hints:
+  - Name disks by role, never sdX. Compare counters with their previous values - only a change is news.
+  - Check disk sleep settings before interpreting gaps in SMART data.

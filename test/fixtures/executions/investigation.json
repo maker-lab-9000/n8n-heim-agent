@@ -1,0 +1,259 @@
+{
+  "id": "802",
+  "status": "success",
+  "startedAt": "2025-01-01T00:00:00Z",
+  "stoppedAt": "2025-01-01T00:00:10Z",
+  "workflowId": "example-investigation",
+  "workflowData": {
+    "nodes": [
+      {
+        "name": "DeepSeek",
+        "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+        "parameters": {
+          "model": "deepseek/deepseek-v4-flash-0731"
+        }
+      }
+    ]
+  },
+  "data": {
+    "resultData": {
+      "runData": {
+        "Start": [
+          {
+            "data": {
+              "main": [
+                [
+                  {
+                    "json": {
+                      "r": {
+                        "investigation_id": 5
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          }
+        ],
+        "DeepSeek": [
+          {
+            "startTime": 1000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 2000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 3000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 4000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 5000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 6000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 7000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "startTime": 8000,
+            "executionTime": 200,
+            "data": {
+              "ai_languageModel": [
+                [
+                  {
+                    "json": {
+                      "response": {
+                        "generations": [
+                          [
+                            {
+                              "text": "Example result"
+                            }
+                          ]
+                        ]
+                      },
+                      "tokenUsage": {
+                        "promptTokens": 7000,
+                        "completionTokens": 250
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

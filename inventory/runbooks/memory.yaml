@@ -1,0 +1,11 @@
+id: memory
+title: High memory / swap / OOM / GPU memory
+categories: [memory]
+baseline:
+  - {tool: prometheus, function: memory_pressure, range: 3h}
+  - {tool: prometheus, function: top_containers}
+  - {tool: loki, function: oom_events, range: 24h}
+  - {tool: prometheus, function: top_guests, target: hypervisor}
+hints:
+  - Judge pressure by MemAvailable, swap growth, PSI and OOM kills - never by raw used % (page cache).
+  - For gpu_gtt_high check concurrent inference and transcoding workloads.

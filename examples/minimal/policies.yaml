@@ -1,0 +1,6 @@
+defaults: {mode: on_demand}
+rules:
+  - match: {qid: test}
+    mode: disabled
+  - match: {host: docker-vm, severity: critical}
+    mode: automatic

@@ -1,0 +1,7 @@
+id: pve
+kind: node
+network: {ip: 198.51.100.2}
+observability:
+  prometheus: [{job: node, instance: "198.51.100.2:9100", kind: node_exporter}]
+  loki: '{host="pve"}'
+  pve_id: node/pve

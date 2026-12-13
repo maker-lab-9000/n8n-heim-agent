@@ -1,0 +1,52 @@
+# Fingerprint = host|qid|name. Match container rules to your Docker host.
+categories:
+  cpu: [cpu_busy, load_per_core, cpu_psi, procs_blocked, container_cpu_dev]
+  memory: [mem_used, swap_used, oom, container_mem_dev, gpu_gtt_high]
+  temperature: [drive_temp, host_temp_max, chip_temp]
+  diskHealth: [smart_status, nvme_wear, spare, media_err, errlog, ssd_wear, disk_crc, disk_identity,
+               smart_selftest, smart_at_thresh, smart_near_thresh, smart_bad_sectors, smart_bad_sectors_growing,
+               smart_realloc, smart_err_counters, smart_err_log, nvme_crit, nvme_spare, ssd_life, ssd_spare]
+  disk: [fs_used, inodes_used, pve_pool_used, container_fs_growth, lxc_disk_growth]
+  network: [net_err, n8n_net_spike]
+  availability: [gpu_missing, pve_vm_up, pve_node_up, pve_pool_up, lxc_service_down, uptime_down, container_gone, container_crashloop,
+                 serve_endpoint]
+  observability: [exporter_up, logs_missing]
+  other: [test]
+prefix_categories:
+  - {prefix: container_, category: container}
+names:
+  fs_used: "{device} {mountpoint}"
+  serve_endpoint: "{endpoint}"
+  inodes_used: "{device} {mountpoint}"
+  drive_temp: "{disk|device}"
+  smart_status: "{disk|device}"
+  media_err: "{disk|device}"
+  disk_crc: "{disk|device}"
+  disk_identity: "{disk|device}"
+  smart_selftest: "{disk|device}"
+  smart_at_thresh: "{disk|device}"
+  smart_near_thresh: "{disk|device}"
+  smart_bad_sectors: "{disk|device}"
+  smart_bad_sectors_growing: "{disk|device}"
+  smart_realloc: "{disk|device}"
+  smart_err_counters: "{disk|device}"
+  smart_err_log: "{disk|device}"
+  nvme_crit: "{disk|device}"
+  nvme_wear: "{disk|device}"
+  nvme_spare: "{disk|device}"
+  ssd_life: "{disk|device}"
+  ssd_spare: "{disk|device}"
+  net_err: "{device}"
+  exporter_up: "{job}"
+  "container_*": "{name}"
+  n8n_net_spike: n8n
+  gpu_missing: igpu
+  gpu_gtt_high: igpu
+  lxc_service_down: "{name}"
+host_overrides:
+  "container_*": worker-vm
+  n8n_net_spike: worker-vm
+  serve_endpoint: worker-vm
+  gpu_missing: hypervisor
+  gpu_gtt_high: hypervisor
+pve_identity: ["pve_*", lxc_disk_growth]

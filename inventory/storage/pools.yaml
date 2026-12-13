@@ -1,0 +1,5 @@
+id: pool-a
+kind: storage
+parent: pve-lab
+observability:
+  pve_id: storage/pool-a

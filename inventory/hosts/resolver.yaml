@@ -1,0 +1,17 @@
+id: resolver
+kind: lxc
+vmid: 412
+parent: pve-lab
+network:
+  ip: 192.0.2.42
+observability:
+  pve_id: lxc/412
+  prometheus:
+    - job: node
+      instance: 192.0.2.42:9100
+      kind: node_exporter
+  loki: '{host="resolver"}'
+  kuma:
+    - CT 412 resolver (ping)
+    - Resolver DNS (CT 412)
+    - Resolver web (CT 412)

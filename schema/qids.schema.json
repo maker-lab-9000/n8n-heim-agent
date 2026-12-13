@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "qids.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["categories"],
+  "properties": {
+    "categories": {
+      "type": "object",
+      "description": "category -> list of qids",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "prefix_categories": {
+      "type": "array",
+      "description": "Ordered: first matching prefix wins, after exact qids",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["prefix", "category"],
+        "properties": { "prefix": { "type": "string" }, "category": { "type": "string" } }
+      }
+    },
+    "names": {
+      "type": "object",
+      "description": "qid (or prefix*) -> name template; {a|b} = first non-empty label, literal text kept",
+      "additionalProperties": { "type": "string" }
+    },
+    "host_overrides": {
+      "type": "object",
+      "description": "qid (or prefix*) -> entity id the alert always belongs to; 'hypervisor' = the node",
+      "additionalProperties": { "type": "string" }
+    },
+    "pve_identity": {
+      "type": "array",
+      "description": "qids or prefix* whose host/name come from the Proxmox id label",
+      "items": { "type": "string" }
+    }
+  }
+}

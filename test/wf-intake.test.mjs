@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { loadInventory } from '../scripts/load.mjs';
+import { renderWorkflow, loadSource } from '../scripts/build.mjs';
+import { runCode, node } from './n8nsim.mjs';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { encodeCallback } = require('../lib/telegram.js');
+const root = path.resolve(import.meta.dirname, '..');
+const { inventory: inv0 } = loadInventory(path.join(root, 'inventory'));
+const inv = JSON.parse(JSON.stringify(inv0));
+Object.assign(inv.global.telegram, { chat_id: 100, allowed_user_ids: [7] });
+const load = async (f) => renderWorkflow(await loadSource(path.join(root, 'workflows', f), inv), inv, f).workflow;
+const Config = [{ json: { inventory: inv } }];
+
+test('alertmanager webhook -> incident manager -> one card with buttons', async () => {
+  const w1 = await load('01-intake-alertmanager.mjs');
+  const body = { receiver: 'n8n', alerts: [{ status: 'firing', labels: { alertname: 'HostDiskFull', qid: 'fs_used', instance: '192.0.2.43:9100', mountpoint: '/', device: 'sda1', severity: 'critical' }, annotations: { summary: 'web / 96% full' }, startsAt: '2026-12-07T09:00:00Z' }] };
+  const norm = await runCode(node(w1, 'Normalize').parameters.jsCode, { nodes: { Config, Alertmanager: [{ json: { body } }] } });
+  const alerts = norm[0].json.alerts;
+  assert.equal(alerts[0].host, 'web');
+
+  const w10 = await load('10-incident-manager.mjs');
+  const c = (n) => node(w10, n).parameters.jsCode;
+  const nodes = { Config, 'When called': [{ json: { alerts, source: 'alertmanager' } }], 'Load state': [{ json: { state: { incidents: [], alerts: {}, mutes: [] } } }] };
+  nodes.Decide = await runCode(c('Decide'), { nodes, input: nodes['Load state'] });
+  assert.equal(nodes.Decide[0].json.ops.incidents_new.length, 1);
+  nodes['Plan notices'] = await runCode(c('Plan notices'), { nodes, input: [{ json: { result: { refs: { new1: { id: 12, code: 'INC-0012' } } } } }] });
+  const pn = nodes['Plan notices'][0].json;
+  assert.equal(pn.messages.length, 1);
+  assert.match(pn.messages[0].payload.text, /INC-0012/);
+  assert.equal(pn.messages[0].incident_id, 12);
+  const msgs = await runCode(c('Messages'), { nodes, input: nodes['Plan notices'] });
+  assert.equal(msgs[0].json.messages.length, 1);
+  const ids = await runCode(c('Card ids'), { nodes, input: [{ json: { results: [{ ok: true, kind: 'card', incident_id: 12, message_id: 555 }] } }] });
+  assert.deepEqual(ids[0].json.rows, [{ id: 12, mid: 555 }]);
+  assert.deepEqual(await runCode(c('Investigations'), { nodes }), []);
+});
+
+test('telegram poller: commands and buttons are routed; strangers ignored; bad token throws', async () => {
+  const w = await load('02-telegram-poller.mjs');
+  const c = (n) => node(w, n).parameters.jsCode;
+  const upd = (id, text, from = 7) => ({ update_id: id, message: { message_id: id, from: { id: from }, chat: { id: 100 }, text } });
+  const body = { ok: true, result: [upd(10, '/status'), upd(11, '/investigate wiki 2h'), upd(12, '/status', 9),
+    { update_id: 13, callback_query: { id: 'cb', from: { id: 7 }, message: { message_id: 3, chat: { id: 100 } }, data: encodeCallback('inv', 'INC-0004') } },
+    { update_id: 14, callback_query: { id: 'cb2', from: { id: 7 }, message: { message_id: 4, chat: { id: 100 } }, data: encodeCallback('fb', 'INC-0004', 'fp:no') } }] };
+  const nodes = { Config };
+  nodes.Route = await runCode(c('Route'), { nodes, input: [{ json: { statusCode: 200, data: JSON.stringify(body) } }] });
+  assert.equal(nodes.Route[0].json.next_offset, 15);
+  const acts = (await runCode(c('Actions'), { nodes })).map((i) => i.json);
+  assert.deepEqual(acts.map((a) => [a.type, a.route]), [['status', 0], ['investigate', 1], ['unauthorized', 0], ['investigate', 1], ['ack', 0], ['feedback', 2]]);
+  assert.equal(acts[1].range, '2h');
+  assert.equal(acts[5].value, 'no');
+  const fmt = await runCode(c('Format'), { nodes, input: [{ json: { a: acts[0], r: { incidents: [], firing: 0 } } }, { json: { a: acts[2], r: {} } }, { json: { a: acts[4], r: {} } }] });
+  assert.deepEqual(fmt[0].json.messages.map((m) => m.method), ['sendMessage', 'answerCallbackQuery']);
+  assert.deepEqual(await runCode(c('Route'), { nodes, input: [{ json: { statusCode: 200, data: '{"ok":true,"result":[]}' } }] }), []);
+  await assert.rejects(runCode(c('Route'), { nodes, input: [{ json: { statusCode: 401, data: '{"ok":false,"error_code":401,"description":"Unauthorized"}' } }] }), /rejected the bot token/);
+});
+
+// n8n 2.43 HTTP Request (fullResponse + text) returns { data, headers, statusCode, statusMessage }: no `body`.
+test('kuma poller reads the metrics text from `data`; no text = unreachable', async () => {
+  const w = await load('04-kuma-poller.mjs');
+  const code = node(w, 'Decide').parameters.jsCode;
+  const nodes = { Config, 'Load state': [{ json: { value: {} } }] };
+  const text = '# HELP monitor_status x\nmonitor_status{monitor_name="Resolver DNS (CT 412)",monitor_type="dns"} 1\n';
+  const up = (await runCode(code, { nodes, input: [{ json: { statusCode: 200, statusMessage: 'OK', headers: {}, data: text } }] }))[0].json;
+  assert.equal(up.state.reachable, true);
+  const down = (await runCode(code, { nodes, input: [{ json: { statusCode: 401, statusMessage: 'Unauthorized', headers: {}, data: 'Unauthorized' } }] }))[0].json;
+  assert.equal(down.state.reachable, false);
+});
+
+test('telegram send reads the Bot API reply from `data`, success and error', async () => {
+  const w = await load('60-telegram-send.mjs');
+  const code = node(w, 'Return').parameters.jsCode;
+  const nodes = { Split: [{ json: { last: true, kind: 'card', incident: 'INC-0001', incident_id: 1 } }, { json: { last: true, kind: 'reply' } }] };
+  const out = (await runCode(code, { nodes, input: [
+    { json: { statusCode: 200, data: '{"ok":true,"result":{"message_id":55}}' } },
+    { json: { statusCode: 400, data: '{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}' } }] }))[0].json;
+  assert.deepEqual(out.results.map((r) => [r.ok, r.message_id, r.error]), [[true, 55, null], [false, null, 'Bad Request: chat not found']]);
+  assert.equal(out.failed, 1);
+});
+
+test('telegram send: a chunked message fails if an earlier chunk failed; chunks go out one at a time', async () => {
+  const w = await load('60-telegram-send.mjs');
+  assert.equal(node(w, 'Bot API').parameters.options.batching.batch.batchSize, 1, 'parallel sends reorder the chunks in the chat');
+  const code = node(w, 'Return').parameters.jsCode;
+  const nodes = { Split: [{ json: { last: false, kind: 'report', incident_id: 20 } }, { json: { last: true, kind: 'report', incident_id: 20 } }, { json: { last: true, kind: 'reply' } }] };
+  const out = (await runCode(code, { nodes, input: [
+    { json: { statusCode: 400, data: '{"ok":false,"description":"Bad Request: can\'t parse entities"}' } },
+    { json: { statusCode: 200, data: '{"ok":true,"result":{"message_id":213}}' } },
+    { json: { statusCode: 200, data: '{"ok":true,"result":{"message_id":214}}' } }] }))[0].json;
+  assert.deepEqual(out.results.map((r) => [r.ok, r.message_id, r.error]), [[false, 213, "chunk failed: Bad Request: can't parse entities"], [true, 214, null]]);
+  assert.equal(out.failed, 1);
+});

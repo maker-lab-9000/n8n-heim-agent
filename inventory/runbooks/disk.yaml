@@ -1,0 +1,11 @@
+id: disk
+title: Filesystem / pool filling, disk growth
+categories: [disk]
+baseline:
+  - {tool: prometheus, function: filesystems}
+  - {tool: prometheus, function: top_containers}
+  - {tool: proxmox, function: storage_status, target: hypervisor}
+  - {tool: proxmox, function: recent_tasks, target: hypervisor}
+hints:
+  - Judge growth against the mount's purpose (media/photos/backups grow by design).
+  - The agent cannot run du; give the operator the exact du/ls command to find the large files.

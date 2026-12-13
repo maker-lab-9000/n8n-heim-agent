@@ -1,0 +1,13 @@
+id: web
+kind: vm
+vmid: 403
+parent: pve-lab
+network:
+  ip: 192.0.2.43
+observability:
+  pve_id: qemu/403
+  prometheus:
+    - job: node
+      instance: 192.0.2.43:9100
+      kind: node_exporter
+  loki: '{host="web"}'

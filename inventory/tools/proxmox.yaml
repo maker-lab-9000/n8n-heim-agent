@@ -1,0 +1,31 @@
+# Read-only Proxmox API GETs. ${node} = endpoints.proxmox.node, ${guest_type}
+# = qemu|lxc and ${vmid} from the target entity. Paths are also checked by the guard.
+tool: proxmox
+description: Read-only Proxmox VE API (auditor token).
+functions:
+  node_status:
+    description: Hypervisor CPU, memory, load, uptime, kernel and PVE version.
+    path: /api2/json/nodes/${node}/status
+  guest_status:
+    description: Live status of one VM/CT (running, uptime, cpu, mem, disk, net).
+    requires: [vmid]
+    path: /api2/json/nodes/${node}/${guest_type}/${vmid}/status/current
+  guest_config:
+    description: Configuration of one VM/CT (cores, memory, disks and where they live, mounts, startup order).
+    requires: [vmid]
+    path: /api2/json/nodes/${node}/${guest_type}/${vmid}/config
+  storage_status:
+    description: Every Proxmox storage with usage, total and active/enabled state.
+    path: /api2/json/nodes/${node}/storage
+  recent_tasks:
+    description: Recent Proxmox tasks (vzdump backups, starts/stops, migrations) with start/end times and status.
+    path: /api2/json/nodes/${node}/tasks?limit=40
+  task_log:
+    description: Log of one task (args.upid from recent_tasks).
+    path: /api2/json/nodes/${node}/tasks/${upid}/log?limit=200
+  cluster_resources:
+    description: Every guest and storage with status and resource use.
+    path: /api2/json/cluster/resources
+  disk_smart:
+    description: Full SMART report of one disk (args.device, e.g. sda - resolve the role first with prometheus disk_latency_by_role).
+    path: /api2/json/nodes/${node}/disks/smart?disk=/dev/${device}

@@ -1,0 +1,119 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { formatCommand } = require('../lib/commands');
+const { feedbackStep } = require('../lib/feedback');
+const { decodeCallback } = require('../lib/telegram');
+const inv = { global: { telegram: { chat_id: 1 }, environment: { timezone: 'UTC' } }, policies: { mute_days_on_false_positive: 90 } };
+const NOW = '2026-12-07T10:00:00Z';
+const A = (type, extra) => Object.assign({ type, chat_id: 1 }, extra || {});
+
+
+test('callbacks get an answerCallbackQuery; mute confirms count', () => {
+  const ms = formatCommand(inv, A('mute', { ref: 'INC-2', duration: '24h', callback_id: 'q1' }), { muted: 2, code: 'INC-2' }, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['answerCallbackQuery', 'sendMessage']);
+  assert.match(ms[1].payload.text, /Muted 2 alerts of INC-2 for 24h/);
+  assert.match(formatCommand(inv, A('mute', { ref: 'INC-9' }), { error: 'unknown incident INC-9' }, NOW)[0].payload.text, /unknown incident INC-9/);
+});
+
+test('history, alerts, evidence and help render; unauthorized and ack-only stay quiet', () => {
+  assert.match(formatCommand(inv, A('history', { ref: 'web' }), { incidents: [{ code: 'INC-1', title: 'x', opened_at: '2026-11-01T00:00:00Z', status: 'resolved', root_cause: 'fan' }] }, NOW)[0].payload.text, /INC-1.*fan/s);
+  assert.match(formatCommand(inv, A('alerts'), { alerts: [{ fingerprint: 'web|cpu_busy|', severity: 'warning', summary: 'CPU', code: 'INC-3', incident_status: 'open' }] }, NOW)[0].payload.text, /3    W web +CPU/);
+  assert.match(formatCommand(inv, A('evidence', { ref: 'INC-3' }), { steps: [{ seq: 1, tool: 'loki', function: 'recent_errors', target: 'web', ok: true, evidence_url: 'http://g/x' }] }, NOW)[0].payload.text, /E1.*loki\.recent_errors web.*href="http:\/\/g\/x"/s);
+  assert.match(formatCommand(inv, A('help'), {}, NOW)[0].payload.text, /\/investigate/);
+  assert.deepEqual(formatCommand(inv, A('unauthorized'), {}, NOW), []);
+  assert.deepEqual(formatCommand(inv, A('ack', { callback_id: 'q' }), {}, NOW).map((m) => m.method), ['answerCallbackQuery']);
+});
+
+const inc = { id: 3, code: 'INC-3', status: 'diagnosed', title: 'Disk full', root_cause: 'docker images', fingerprints: ['web|fs_used|/'] };
+
+test('feedback dialog: correct? -> false positive? -> forced reply -> saved', () => {
+  let s = feedbackStep(inv, A('resolve', { ref: 'INC-3' }), null, inc, NOW);
+  assert.equal(s.dialog.step, 'correct');
+  assert.equal(decodeCallback(s.messages[0].payload.reply_markup.inline_keyboard[0][0].callback_data).arg, 'correct:yes');
+  s = feedbackStep(inv, A('feedback', { ref: 'INC-3', step: 'correct', value: 'partly' }), s.dialog, inc, NOW);
+  assert.equal(s.dialog.step, 'fp');
+  s = feedbackStep(inv, A('feedback', { ref: 'INC-3', step: 'fp', value: 'no' }), s.dialog, inc, NOW);
+  assert.equal(s.dialog.step, 'text');
+  assert.equal(s.messages[0].payload.reply_markup.force_reply, true);
+  s = feedbackStep(inv, A('reply', { text: 'old images; pruned them' }), s.dialog, inc, NOW);
+  assert.equal(s.dialog, null);
+  assert.deepEqual(s.save, { incident_id: 3, diagnosis_correct: 'partly', false_positive: false, actual_root_cause: 'old images; pruned them', resolution: 'old images; pruned them', status: 'resolved', mute_days: 0 });
+  assert.match(s.messages[0].payload.text, /INC-3.*resolved/);
+});
+
+test('false positive: "-" skips the text, mutes for 90 days; no investigation skips question 1', () => {
+  let s = feedbackStep(inv, A('resolve', { ref: 'INC-3' }), null, Object.assign({}, inc, { root_cause: null }), NOW);
+  assert.equal(s.dialog.step, 'fp');
+  s = feedbackStep(inv, A('feedback', { ref: 'INC-3', step: 'fp', value: 'yes' }), s.dialog, inc, NOW);
+  s = feedbackStep(inv, A('reply', { text: '-' }), s.dialog, inc, NOW);
+  assert.equal(s.save.false_positive, true);
+  assert.equal(s.save.mute_days, 90);
+  assert.equal(s.save.actual_root_cause, null);
+  assert.match(s.messages[0].payload.text, /muted for 90 days/);
+});
+
+test('stale buttons and resolved incidents are explained', () => {
+  assert.match(feedbackStep(inv, A('feedback', { ref: 'INC-3', step: 'fp', value: 'no' }), null, inc, NOW).messages[0].payload.text, /expired/);
+  assert.match(feedbackStep(inv, A('resolve', { ref: 'INC-3' }), null, Object.assign({}, inc, { status: 'resolved' }), NOW).messages[0].payload.text, /already resolved/);
+  assert.match(feedbackStep(inv, A('resolve', { ref: 'INC-404' }), null, null, NOW).messages[0].payload.text, /No incident INC-404/);
+});
+
+
+test('close: confirms with a Reopen button, warns about alerts still firing; already closed is explained', () => {
+  const ms = formatCommand(inv, A('close', { ref: 'INC-3', callback_id: 'q' }), { code: 'INC-3', closed: 1, status: 'resolved', firing: 2 }, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['answerCallbackQuery', 'sendMessage']);
+  assert.match(ms[1].payload.text, /✅ INC-3 closed\.\n2 of its alerts still firing: they stay with INC-3/);
+  assert.deepEqual(decodeCallback(ms[1].payload.reply_markup.inline_keyboard[0][0].callback_data), { action: 'rop', ref: 'INC-3', arg: '' });
+  assert.equal(formatCommand(inv, A('close', { ref: 'INC-3' }), { code: 'INC-3', closed: 0, status: 'dismissed' }, NOW)[0].payload.text, 'INC-3 is already dismissed.');
+  assert.match(formatCommand(inv, A('reopen', { ref: 'INC-3' }), { code: 'INC-3', reopened: 1, status: 'open' }, NOW)[0].payload.text, /↩ INC-3 reopened \(open\)/);
+});
+
+const tinv = { global: inv.global, entities: { 'iot-hub': { short: 'ha' } }, index: { by_kuma: { 'job-01 SSH': 'job-01' } } };
+const pre = (t) => (/<pre>([\s\S]*?)<\/pre>/.exec(t) || [])[1];
+
+test('status: active incidents as a 36-wide table, recovered folded by host, buttons only for active plus close-all', () => {
+  const incidents = [
+    { code: 'INC-0023', title: 'Filesystem filling within 24h: / on 192.0.2.43:9100 (web)', severity: 'critical', status: 'open', opened_at: '2026-12-06T10:00:00Z', hosts: ['web'] },
+    { code: 'INC-0018', title: 'Import queue grew (iot-hub)', severity: 'warning', status: 'recovered', opened_at: '2026-12-03T10:00:00Z', recovered_at: '2026-12-03T12:00:00Z', hosts: ['iot-hub'] },
+    { code: 'INC-0008', title: 'Uptime Kuma: job-01 SSH is down (unknown)', severity: 'warning', status: 'recovered', opened_at: '2026-12-03T10:00:00Z', hosts: ['unknown'] },
+    { code: 'INC-0009', title: 'Uptime Kuma: job-01 SSH is down (unknown)', severity: 'warning', status: 'recovered', opened_at: '2026-12-03T10:00:00Z', hosts: ['unknown'] },
+    { code: 'INC-0011', title: 'Uptime Kuma: job-01 SSH is down (unknown)', severity: 'warning', status: 'recovered', opened_at: '2026-12-03T10:00:00Z', hosts: ['unknown'] }];
+  const [m] = formatCommand(tinv, A('status'), { incidents, firing: 3, audit_gaps: 1 }, NOW);
+  assert.match(m.payload.text, /^<b>Status<\/b> · 1 active · 4 recovered · 3 firing\n⚠️ 1 without fresh metrics\/logs/);
+  assert.equal(pre(m.payload.text), 'ID   S HOST    AGE WHAT\n0023 C web     24h fill &lt;24h /');
+  assert.match(m.payload.text, /<b>Recovered, not closed<\/b>\n<pre>HOST    N  AGE IDS\njob-01  3  4d  0008-0009,0011\nha      1  4d  0018<\/pre>/);
+  for (const line of m.payload.text.match(/<pre>[\s\S]*?<\/pre>/g).join('\n').replace(/<\/?pre>/g, '').replace(/&lt;/g, '<').split('\n')) assert.ok(line.length <= 36, line);
+  const rows = m.payload.reply_markup.inline_keyboard.map((r) => r.map((b) => [b.text, decodeCallback(b.callback_data).action]));
+  assert.deepEqual(rows, [[['0023 web', 'shw']], [['✅ Close 4 recovered', 'clr']]]);
+  assert.match(formatCommand(tinv, A('status'), { incidents: [], firing: 0 }, NOW)[0].payload.text, /No open incidents/);
+});
+
+test('alerts: one table; ID is the incident, mute when muted, - without an open incident; a button per incident', () => {
+  const alerts = [
+    { fingerprint: 'web|cpu_busy|', severity: 'critical', summary: 'CPU 99%', code: 'INC-3', incident_status: 'open', hosts: ['web'], since: '2026-12-07T09:30:00Z' },
+    { fingerprint: 'web|load_per_core|', severity: 'warning', summary: 'Load high', code: 'INC-3', incident_status: 'open', hosts: ['web'] },
+    { fingerprint: 'x|fs_used|/', severity: 'warning', summary: 'Disk 85%', code: 'INC-1', incident_status: 'resolved' },
+    { fingerprint: 'iot-hub|cpu_busy|', severity: 'info', summary: 'CPU ha', muted: true }];
+  const [m] = formatCommand(tinv, A('alerts'), { alerts }, NOW);
+  assert.match(m.payload.text, /^<b>4 firing<\/b> · 1 incident\n/);
+  assert.equal(pre(m.payload.text), 'ID   S HOST    AGE WHAT\n3    C web     30m CPU 99%\n3    W web         Load high\n-    W x           Disk 85%\nmute I ha          CPU ha');
+  assert.deepEqual(m.payload.reply_markup.inline_keyboard.flat().map((b) => decodeCallback(b.callback_data)), [{ action: 'shw', ref: 'INC-3', arg: '' }]);
+  assert.equal(formatCommand(tinv, A('alerts'), { alerts: [] }, NOW)[0].payload.text, '✅ Nothing firing.');
+});
+
+test('show: the incident card with its root cause, alerts table and actions; closed ones offer Reopen', () => {
+  const r = { code: 'INC-0042', title: 'pool-a usage up 6 points in 3 days', severity: 'warning', status: 'diagnosed', mode: 'on_demand', hosts: ['pve-lab'], services: [],
+    opened_at: '2026-12-07T08:00:00Z', investigation: { status: 'done', root_cause: 'batch writes ×2', confidence: 'medium' },
+    alerts: [{ fingerprint: 'pve-lab|thin|', severity: 'warning', summary: 'pool-a +6pt (pve-lab)', status: 'firing', since: '2026-12-07T08:00:00Z' }] };
+  const [m] = formatCommand(tinv, A('show', { ref: 'INC-0042' }), r, NOW);
+  assert.match(m.payload.text, /^🟠 <b>INC-0042<\/b> · diagnosed · 2 h\n.*\nhosts pve-lab · on_demand\nRCA \(medium\): batch writes ×2\n<pre>S ST  AGE ALERT\nW on  2h  pool-a \+6pt<\/pre>$/);
+  assert.deepEqual(m.payload.reply_markup.inline_keyboard.flat().map((b) => decodeCallback(b.callback_data).action), ['inv', 'mute', 'cls', 'dis']);
+  const closed = formatCommand(tinv, A('show', { ref: 'INC-0042' }), Object.assign({}, r, { status: 'resolved' }), NOW)[0];
+  assert.equal(decodeCallback(closed.payload.reply_markup.inline_keyboard[0][0].callback_data).action, 'rop');
+});
+
+test('close recovered: lists the closed codes as ranges', () => {
+  assert.match(formatCommand(tinv, A('close_recovered'), { codes: ['INC-0002', 'INC-0003', 'INC-0004', 'INC-0018'] }, NOW)[0].payload.text, /Closed 4 recovered: 0002-0004,0018/);
+  assert.equal(formatCommand(tinv, A('close_recovered'), { codes: [] }, NOW)[0].payload.text, 'No recovered incidents to close.');
+});
