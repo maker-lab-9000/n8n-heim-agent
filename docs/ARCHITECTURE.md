@@ -29,7 +29,7 @@ HLA 00 returns compiled configuration to its callers. HLA 99 runs ordered SQL mi
 2. HLA 10 loads state, normalizes labels into `host|qid|name` fingerprints, resolves policy and mutes, correlates related alerts and applies operations through SQL functions. A closed incident keeps a still-firing alert until it clears. A subsequent firing can start another incident.
 3. HLA 60 sends ordered Telegram messages and splits long HTML. HLA 02 polls updates, checks both user and chat IDs and stores the offset. HLA 03 accepts authenticated form submissions. HLA 41 records resolution feedback for future context. HLA 46 exports XLSX files.
 
-Common commands include `/status`, `/alerts`, `/show INC-0042`, `/history wiki`, `/investigate wiki 2h`, `/mute INC-0042 24h`, `/unmute INC-0042`, `/resolve INC-0042`, `/close INC-0042`, `/close recovered`, `/reopen INC-0042`, `/export 30` and `/trends`. Close skips feedback. Dismiss marks a report as unwarranted.
+Common commands include `/status`, `/alerts`, `/show INC-0042`, `/history wiki`, `/investigate wiki 2h`, `/mute INC-0042 24h`, `/unmute INC-0042`, `/resolve INC-0042`, `/close INC-0042`, `/close recovered`, `/reopen INC-0042`, `/export 30` and `/trends`. Close skips feedback. Dismiss marks a report as unwarranted. `/history` without an argument lists the latest 10 incidents of every host. It uses the same table style as the daily report: severity letter, incident, date, host and status, then the title and `← cause` on indented lines. A command sent without its required argument returns only its own usage line from `HELP` in [telegram.js](../lib/telegram.js).
 
 ### Investigation and failures
 

@@ -90,6 +90,8 @@ test('commands and feedback dialog round-trip', { skip }, async () => {
     assert.deepEqual(await q('agent_command', { type: 'unmute', ref: 'INC-0001' }), { unmuted: 1, code: 'INC-0001' });
     assert.match((await q('agent_command', { type: 'mute', ref: 'INC-0404' })).error, /unknown incident/);
     assert.equal((await q('agent_command', { type: 'history', ref: 'web' })).incidents[0].code, 'INC-0001');
+    const all = (await q('agent_command', { type: 'history', ref: null })).incidents;
+    assert.ok(all.length >= 1 && all[0].severity && Array.isArray(all[0].hosts), 'bare /history: every host, with severity and hosts');
     // dialog
     let l = await q('agent_feedback_load', { chat_id: 7, ref: 'INC-0001' });
     assert.deepEqual([l.dialog, l.incident.code, l.incident.fingerprints], [null, 'INC-0001', ['web|fs_used|/']]);

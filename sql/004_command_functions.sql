@@ -35,10 +35,10 @@ BEGIN
   WHEN 'history' THEN
     RETURN jsonb_build_object('incidents', COALESCE((
       SELECT jsonb_agg(h) FROM (
-        SELECT i.code, i.title, i.status, i.opened_at,
+        SELECT i.code, i.title, i.severity, i.status, i.opened_at, i.hosts,
                COALESCE((SELECT f.actual_root_cause FROM feedback f WHERE f.incident_id = i.id ORDER BY f.at DESC LIMIT 1),
                         (SELECT v.root_cause FROM investigations v WHERE v.incident_id = i.id AND v.status = 'done' ORDER BY v.created_at DESC LIMIT 1)) AS root_cause
-        FROM incidents i WHERE ref = ANY (i.hosts) OR ref = ANY (i.services) OR i.code = upper(ref)
+        FROM incidents i WHERE ref IS NULL OR ref = ANY (i.hosts) OR ref = ANY (i.services) OR i.code = upper(ref)
         ORDER BY i.opened_at DESC LIMIT 10) h), '[]'::jsonb));
   WHEN 'evidence' THEN
     RETURN jsonb_build_object('steps', COALESCE((
