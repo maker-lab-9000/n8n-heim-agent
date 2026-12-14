@@ -117,3 +117,34 @@ test('close recovered: lists the closed codes as ranges', () => {
   assert.match(formatCommand(tinv, A('close_recovered'), { codes: ['INC-0002', 'INC-0003', 'INC-0004', 'INC-0018'] }, NOW)[0].payload.text, /Closed 4 recovered: 0002-0004,0018/);
   assert.equal(formatCommand(tinv, A('close_recovered'), { codes: [] }, NOW)[0].payload.text, 'No recovered incidents to close.');
 });
+
+test('/history: all hosts without an argument, daily-report table style, cause on its own line', () => {
+  const res = { incidents: [
+    { code: 'INC-0027', title: 'Home Assistant service uptime dropped to 93.9% in the last 24h', severity: 'critical', status: 'open', opened_at: '2026-12-06T20:00:00Z', hosts: ['ha-vm', 'pve', 'mon'] },
+    { code: 'INC-0023', title: 'Filesystem filling within 24h: / on 10.0.0.13:9100 (web)', severity: 'warning', status: 'resolved', opened_at: '2026-12-05T05:00:00Z', hosts: ['web'], root_cause: 'journal logs grew after a crash loop of the app container' }] };
+  const all = formatCommand(inv, A('history', { ref: null }), res, NOW)[0].payload.text;
+  assert.equal(all, [
+    '<b>History</b> · 2 incidents',
+    '<pre>S INCIDENT DATE  HOST    STATUS',
+    'C INC-0027 12-06 ha-vm+2 open',
+    '  HA service uptime dropped to 93.9%',
+    '  in the last 24h',
+    'W INC-0023 12-05 web     resolved',
+    '  fill &lt;24h /',
+    '  ← journal logs grew after a crash…</pre>',
+    '/show INC-id for one'].join('\n'));
+  for (const l of all.match(/<pre>([\s\S]*?)<\/pre>/)[1].split('\n')) assert.ok(l.replace(/&lt;/g, '<').length <= 36, l);
+  assert.match(formatCommand(inv, A('history', { ref: 'web' }), res, NOW)[0].payload.text, /^<b>History of web<\/b> · 2 incidents\n/);
+  const ten = { incidents: Array.from({ length: 10 }, () => res.incidents[1]) };
+  assert.match(formatCommand(inv, A('history', { ref: null }), ten, NOW)[0].payload.text, /^<b>History<\/b> · latest 10\n/);
+  assert.equal(formatCommand(inv, A('history', { ref: null }), { incidents: [] }, NOW)[0].payload.text, 'No incidents yet.');
+  assert.equal(formatCommand(inv, A('history', { ref: 'cache' }), { incidents: [] }, NOW)[0].payload.text, 'No incidents for cache.');
+});
+
+test('help: a command without its argument gets its own usage line; plain /help gets the list', () => {
+  const show = formatCommand(inv, A('help', { topic: 'show' }), {}, NOW)[0].payload.text;
+  assert.equal(show, '<b>Usage</b>\n/show &lt;INC-id&gt; - one incident: alerts, root cause, actions\n/help for every command');
+  const mute = formatCommand(inv, A('help', { topic: 'mute' }), {}, NOW)[0].payload.text;
+  assert.doesNotMatch(mute, /\/unmute|\/status/, 'only the /mute line');
+  assert.match(formatCommand(inv, A('help'), {}, NOW)[0].payload.text, /^<b>Commands<\/b>\n\/status[\s\S]*\/trends/);
+});

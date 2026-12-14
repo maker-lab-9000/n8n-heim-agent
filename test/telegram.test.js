@@ -58,5 +58,7 @@ test('close and reopen: buttons and commands route to the database command', () 
   assert.equal(msg('/close').type, 'help');
   assert.deepEqual(msg('/close recovered'), { type: 'close_recovered' });
   assert.deepEqual(msg('/show INC-7'), { type: 'show', ref: 'INC-7' });
+  assert.deepEqual(msg('/history'), { type: 'history', ref: null }, 'bare /history lists every host, not the help');
+  assert.deepEqual(msg('/history web'), { type: 'history', ref: 'web' });
   assert.deepEqual(cb('shw|INC-7|'), { type: 'show', ref: 'INC-7', callback_id: 'q' });
 });
