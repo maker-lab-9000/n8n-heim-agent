@@ -40,3 +40,13 @@ test('related: shared guest, storage or dependency', () => {
   assert.equal(g.related(inv, 'pve', 'ct1').related, true);         // the node relates to everything
   assert.equal(g.related(inv, 'unknown', 'ct1').related, false);
 });
+
+test('relation: a guest and its node score 0 for unrelated categories', () => {
+  const r = g.relation(inv, { host: 'vm1', category: 'cpu' }, { host: 'pve', category: 'temperature', firing_hosts: ['pve'] });
+  assert.equal(r.score, 0);
+});
+
+test('relation: a guest and its own parent in the same category score 2', () => {
+  const r = g.relation(inv, { host: 'db', category: 'cpu' }, { host: 'vm1', category: 'cpu', firing_hosts: ['vm1'] });
+  assert.equal(r.score, 2);
+});

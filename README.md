@@ -20,6 +20,7 @@ Openrouter bill amounts to approximately 0.5$ per month when using DeepSeek V4 F
 ## Key features
 
 - Ingest Alertmanager webhooks, poll Uptime Kuma and reconcile missed alerts.
+- Keep one Telegram card per incident, edited in place, with the value behind each alert read from Prometheus.
 - Investigate on demand or by policy. Start with a runbook, then let a model request bounded checks.
 - Review trends, resolve incidents with feedback and export incident history to XLSX.
 - Open optional web reports with sortable findings, timelines and seven-day charts. Track model usage and estimated costs in PostgreSQL.

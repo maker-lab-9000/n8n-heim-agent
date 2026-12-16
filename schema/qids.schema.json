@@ -23,6 +23,16 @@
       "description": "qid (or prefix*) -> name template; {a|b} = first non-empty label, literal text kept",
       "additionalProperties": { "type": "string" }
     },
+    "titles": {
+      "type": "object",
+      "description": "qid (or prefix*) -> short incident title template, e.g. \"{mountpoint} filling\"; labels plus {host}",
+      "additionalProperties": { "type": "string" }
+    },
+    "units": {
+      "type": "object",
+      "description": "qid (or prefix*) -> unit of the alert rule's value on the incident card: °C, %, B, B/s",
+      "additionalProperties": { "type": "string" }
+    },
     "host_overrides": {
       "type": "object",
       "description": "qid (or prefix*) -> entity id the alert always belongs to; 'hypervisor' = the node",

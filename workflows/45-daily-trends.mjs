@@ -16,10 +16,11 @@ f AS (
 SELECT (SELECT id FROM run) AS run_id, (SELECT page_key FROM run) AS page_key, (SELECT count(*) FROM f) AS findings,
        COALESCE((SELECT jsonb_agg(fingerprint) FROM alerts WHERE source = 'daily' AND status = 'firing'), '[]'::jsonb) AS firing_daily;`;
 
-// Open incidents for the report's incidents line, worst first (total on every row).
-const OPEN_INCIDENTS = `SELECT count(*) OVER () AS total, code, status, severity, title, hosts
+// Active and recovered incidents for the report's Open and Recovered lines, worst first. source: incidents the
+// daily report itself opened are its findings already, not listed again.
+const OPEN_INCIDENTS = `SELECT count(*) OVER () AS total, code, status, severity, title, hosts, source
 FROM incidents WHERE status IN ('open', 'investigating', 'diagnosed', 'recovered')
-ORDER BY (severity = 'critical') DESC, (status = 'recovered'), opened_at DESC LIMIT 5;`;
+ORDER BY (severity = 'critical') DESC, (status = 'recovered'), opened_at DESC LIMIT 10;`;
 
 const SAVE_PAGE = 'UPDATE trend_runs SET page = $1::jsonb WHERE id = $2 RETURNING page_key;';
 
@@ -85,7 +86,7 @@ export default (inv) => {
     ['Aggregate', 'Prompt'], ...stageEdges,
     ['Analysis', 'Save run'], ['Save run', 'Trend alerts'], ['Trend alerts', 'Incident manager'], ['Save run', 'Open incidents'], ['Open incidents', 'Page'], ['Page', 'Save page'], ['Save page', 'Message'], ['Message', 'Send']];
   const w = wf('HLA 45 Trends: Daily report',
-    `Twice daily (${times.join(', ')}) or on /trends: ${inv.queries.queries.length} PromQL queries over ${inv.queries.window.days} days -> aggregate -> analyst (${stages.map((st) => st.key).join(' -> ')}, each tried in turn until one answers with valid JSON) -> trend_runs + findings -> warning+ findings become incidents (source daily) -> report page (HLA 48, 7-day sparklines) -> Telegram report: one line per category, findings and changes as tables, open incidents, link to the page.`,
+    `Twice daily (${times.join(', ')}) or on /trends: ${inv.queries.queries.length} PromQL queries over ${inv.queries.window.days} days -> aggregate -> analyst (${stages.map((st) => st.key).join(' -> ')}, each tried in turn until one answers with valid JSON) -> trend_runs + findings -> warning+ findings become incidents (source daily) -> report page (HLA 48, 7-day sparklines) -> Telegram report: count line, one table of active findings, short trends, green system checks, open and recovered incidents, buttons to the page and Grafana.`,
     nodes, edges, { executionTimeout: 45 * 60 });
   stages.forEach((st) => { w.connections[`${st.node} model`] = { ai_languageModel: [[{ node: st.node, type: 'ai_languageModel', index: 0 }]] }; });
   return w;

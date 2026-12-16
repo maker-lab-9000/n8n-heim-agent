@@ -85,9 +85,10 @@ test('commands and feedback dialog round-trip', { skip }, async () => {
     let r = await q('agent_command', { type: 'status' });
     assert.deepEqual([r.incidents.length, Number(r.firing)], [1, 1]);
     r = await q('agent_command', { type: 'mute', ref: 'inc-0001', duration: '24h' });
-    assert.deepEqual(r, { muted: 1, code: 'INC-0001' });
+    assert.deepEqual([r.muted, r.code, r.card.code], [1, 'INC-0001', 'INC-0001']);
     assert.equal((await q('agent_command', { type: 'alerts' })).alerts[0].muted, true);
-    assert.deepEqual(await q('agent_command', { type: 'unmute', ref: 'INC-0001' }), { unmuted: 1, code: 'INC-0001' });
+    const u = await q('agent_command', { type: 'unmute', ref: 'INC-0001' });
+    assert.deepEqual([u.unmuted, u.code, u.card.muted_until], [1, 'INC-0001', null]);
     assert.match((await q('agent_command', { type: 'mute', ref: 'INC-0404' })).error, /unknown incident/);
     assert.equal((await q('agent_command', { type: 'history', ref: 'web' })).incidents[0].code, 'INC-0001');
     const all = (await q('agent_command', { type: 'history', ref: null })).incidents;
@@ -241,5 +242,67 @@ test('report pages: finish saves the page and returns its key; daily run page by
     assert.deepEqual([daily.kind, daily.run.overall, daily.page.v], ['daily', 'warning', 1]);
     assert.notEqual(run.page_key, fin.page_key);
     assert.equal((await c.query('SELECT agent_report_page($1) AS r', ['0'.repeat(32)])).rows[0].r, null);
+  } finally { await c.end(); }
+});
+
+test('card values: alert value/unit/threshold stored, peak only grows, card JSON for commands', { skip }, async () => {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  const cmd = async (p) => (await c.query('SELECT agent_command($1::jsonb) AS r', [JSON.stringify(p)])).rows[0].r;
+  const card = async () => (await c.query('SELECT agent_incident_card(1) AS c')).rows[0].c;
+  try {
+    for (const f of fs.readdirSync(path.join(root, 'sql')).filter((x) => x.endsWith('.sql')).sort()) await c.query(fs.readFileSync(path.join(root, 'sql', f), 'utf8'));
+    await c.query('TRUNCATE incidents, alerts, alert_events, mutes, investigations RESTART IDENTITY CASCADE; ALTER SEQUENCE incident_code_seq RESTART');
+    const now = new Date().toISOString();
+    const alert = { fingerprint: 'pve|host_temp_max|', host: 'pve', qid: 'host_temp_max', name: 'k10temp', category: 'temperature', severity: 'critical', status: 'firing',
+      source: 'daily', labels: {}, starts_at: now, summary: 'hot', value: 90.4, unit: '°C', threshold: 90, op: '>', value_at: now };
+    await c.query('SELECT agent_apply_alerts($1::jsonb)', [JSON.stringify({ incidents_new: [{ ref: 'n', title: 'CPU overheating', category: 'temperature', severity: 'critical', hosts: ['pve'], services: [], mode: 'on_demand', opened_at: now, last_alert_at: now }],
+      incidents_update: [], alerts: [Object.assign({ incident: 'n' }, alert)], events: [] })]);
+    let k = await card();
+    assert.deepEqual([k.code, k.title, k.status, k.alerts.length], ['INC-0001', 'CPU overheating', 'open', 1]);
+    const a = k.alerts[0];
+    assert.deepEqual([Number(a.value), a.unit, Number(a.threshold), a.op, a.name], [90.4, '°C', 90, '>', 'k10temp']);
+    assert.equal(k.investigation, null);
+    const vals = (v, peak) => c.query('SELECT agent_alert_values($1::jsonb) AS n', [JSON.stringify([{ fingerprint: alert.fingerprint, value: v, peak, threshold: 90, op: '>', unit: '°C' }])]);
+    assert.equal((await vals(91, 95)).rows[0].n, 1);
+    await vals(64, 91);
+    k = await card();
+    assert.deepEqual([Number(k.alerts[0].value), Number(k.alerts[0].peak)], [64, 95]);
+    let r = await cmd({ type: 'more', ref: 'inc-0001' });
+    assert.deepEqual([r.type, r.card.status], ['more', 'open']);
+    r = await cmd({ type: 'close', ref: 'INC-0001' });
+    assert.equal(r.card.status, 'resolved');
+    assert.equal((await cmd({ type: 'back', ref: 'INC-0001' })).card.status, 'resolved');
+    assert.equal((await cmd({ type: 'show', ref: 'INC-0001' })).card.code, 'INC-0001');
+  } finally { await c.end(); }
+});
+
+test('card values: a refiring alert starts clean; an answer with no series clears the value', { skip }, async () => {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  const val = async () => (await c.query("SELECT value, peak, value_at FROM alerts WHERE fingerprint = 'pve|host_temp_max|'")).rows[0];
+  try {
+    for (const f of fs.readdirSync(path.join(root, 'sql')).filter((x) => x.endsWith('.sql')).sort()) await c.query(fs.readFileSync(path.join(root, 'sql', f), 'utf8'));
+    await c.query('TRUNCATE incidents, alerts, alert_events, mutes, investigations RESTART IDENTITY CASCADE; ALTER SEQUENCE incident_code_seq RESTART');
+    const now = new Date().toISOString();
+    const alert = { fingerprint: 'pve|host_temp_max|', host: 'pve', qid: 'host_temp_max', name: '', category: 'temperature', severity: 'critical', status: 'firing', source: 'alertmanager', labels: {}, starts_at: now };
+    const apply = (ref, extra) => c.query('SELECT agent_apply_alerts($1::jsonb)', [JSON.stringify(Object.assign({ incidents_new: [{ ref, title: 'T', category: 'temperature', severity: 'critical', hosts: ['pve'], services: [], mode: 'on_demand', opened_at: now, last_alert_at: now }],
+      incidents_update: [], events: [] }, extra))]);
+    await apply('a', { alerts: [Object.assign({ incident: 'a' }, alert)] });
+    await c.query('SELECT agent_alert_values($1::jsonb)', [JSON.stringify([{ fingerprint: alert.fingerprint, value: 98, peak: 98, threshold: 90, op: '>', unit: '°C' }])]);
+    await c.query('SELECT agent_apply_alerts($1::jsonb)', [JSON.stringify({ alerts: [Object.assign({ incident: 1 }, alert, { status: 'resolved' })] })]);
+    // answered with no series (the rule no longer matches): value cleared, peak kept
+    await c.query('SELECT agent_alert_values($1::jsonb)', [JSON.stringify([{ fingerprint: alert.fingerprint, value: null }])]);
+    assert.deepEqual([(await val()).value, Number((await val()).peak)], [null, 98]);
+    // no answer at all (key absent): nothing changes
+    await c.query('SELECT agent_alert_values($1::jsonb)', [JSON.stringify([{ fingerprint: alert.fingerprint, threshold: 90 }])]);
+    assert.equal(Number((await val()).peak), 98);
+    // fires again in a new incident: last week's numbers do not follow it
+    await apply('b', { alerts: [Object.assign({ incident: 'b' }, alert)] });
+    assert.deepEqual([(await val()).value, (await val()).peak, (await val()).value_at], [null, null, null]);
+    await c.query('SELECT agent_alert_values($1::jsonb)', [JSON.stringify([{ fingerprint: alert.fingerprint, value: 91, peak: 91, op: '>' }])]);
+    assert.equal(Number((await val()).peak), 91);
+    const card = (await c.query('SELECT agent_incident_card(2) AS c')).rows[0].c;
+    assert.ok(card.alerts[0].value_at, 'the card knows when the value was read');
   } finally { await c.end(); }
 });

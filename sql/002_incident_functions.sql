@@ -78,12 +78,15 @@ BEGIN
     inc_id := CASE WHEN jsonb_typeof(r->'incident') = 'number' THEN (r->>'incident')::bigint
                    WHEN jsonb_typeof(r->'incident') = 'string' THEN (refs->(r->>'incident')->>'id')::bigint END;
     INSERT INTO alerts AS a (fingerprint, host, qid, name, category, severity, status, source, alertname, summary, description,
-                             labels, generator_url, first_seen, last_seen, resolved_at, incident_id)
+                             labels, generator_url, first_seen, last_seen, resolved_at, incident_id,
+                             value, unit, threshold, op, value_at)
     VALUES (r->>'fingerprint', r->>'host', r->>'qid', COALESCE(r->>'name', ''), COALESCE(r->>'category', 'other'),
             COALESCE(r->>'severity', 'warning'), r->>'status', COALESCE(r->>'source', 'alertmanager'), r->>'alertname',
             r->>'summary', r->>'description', COALESCE(r->'labels', '{}'::jsonb), r->>'generator_url',
             COALESCE((r->>'starts_at')::timestamptz, now()), now(),
-            CASE WHEN r->>'status' = 'resolved' THEN now() END, inc_id)
+            CASE WHEN r->>'status' = 'resolved' THEN now() END, inc_id,
+            -- value columns from sql/007 (daily findings carry their value; rules get it from HLA 10)
+            (r->>'value')::numeric, r->>'unit', (r->>'threshold')::numeric, r->>'op', (r->>'value_at')::timestamptz)
     ON CONFLICT (fingerprint) DO UPDATE SET
       status        = EXCLUDED.status,
       severity      = EXCLUDED.severity,
@@ -91,6 +94,16 @@ BEGIN
       description   = COALESCE(EXCLUDED.description, a.description),
       labels        = EXCLUDED.labels,
       generator_url = COALESCE(EXCLUDED.generator_url, a.generator_url),
+      -- an alert that fires again (or moves to another incident) starts without the old numbers
+      value         = CASE WHEN (a.status = 'resolved' AND EXCLUDED.status = 'firing') OR EXCLUDED.incident_id IS DISTINCT FROM a.incident_id
+                           THEN EXCLUDED.value ELSE COALESCE(EXCLUDED.value, a.value) END,
+      peak          = CASE WHEN (a.status = 'resolved' AND EXCLUDED.status = 'firing') OR EXCLUDED.incident_id IS DISTINCT FROM a.incident_id
+                           THEN NULL ELSE a.peak END,
+      value_at      = CASE WHEN (a.status = 'resolved' AND EXCLUDED.status = 'firing') OR EXCLUDED.incident_id IS DISTINCT FROM a.incident_id
+                           THEN EXCLUDED.value_at ELSE COALESCE(EXCLUDED.value_at, a.value_at) END,
+      unit          = COALESCE(EXCLUDED.unit, a.unit),
+      threshold     = COALESCE(EXCLUDED.threshold, a.threshold),
+      op            = COALESCE(EXCLUDED.op, a.op),
       last_seen     = now(),
       resolved_at   = CASE WHEN EXCLUDED.status = 'resolved' THEN now() END,
       times_seen    = a.times_seen + CASE WHEN a.status = 'resolved' AND EXCLUDED.status = 'firing' THEN 1 ELSE 0 END,
