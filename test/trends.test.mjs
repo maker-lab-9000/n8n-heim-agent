@@ -73,6 +73,19 @@ test('analystStages: chain order, cloud models then local, stable node names', (
   const st = t.analystStages(inv);
   assert.deepEqual(st.map((s) => [s.key, s.node]), [['deepseek', 'Analyst'], ['claude', 'Analyst (Claude)'], ['local', 'Analyst (local)']]);
   assert.equal(st[0].model, inv.global.models.providers.deepseek.model);
+  assert.deepEqual(st.map((s) => s.retry || null), ['Analyst (DeepSeek retry)', null, null], 'retry_empty: one more DeepSeek try');
+});
+
+test('compactPayload: only flagged rows, ok rows counted per category, no 7-day series', () => {
+  const payload = { generatedAt: 'x', counts: { warn: 1 }, topAlerts: [{ host: 'h', day7d: [1] }],
+    categories: { CPU: [row({ flag: 'ok', day7d: [1] }), row({ label: 'CPU busy', flag: 'warn', current: 95, day7d: [1] })], Memory: [row({}), row({})], Disk: [] } };
+  const c = t.compactPayload(payload);
+  assert.deepEqual(Object.keys(c.categories), ['CPU']);
+  assert.deepEqual(c.categories.CPU.map((r) => [r.label, r.flag, 'day7d' in r]), [['CPU busy', 'warn', false]]);
+  assert.deepEqual(c.okRows, { CPU: 1, Memory: 2, Disk: 0 });
+  assert.equal('day7d' in c.topAlerts[0], false);
+  assert.match(c.note, /flag "ok" are left out/);
+  assert.deepEqual(c.counts, { warn: 1 });
 });
 
 test('categoryStatus: all eight categories; worse of flags and analyst; flagged rows explain a missing insight', () => {

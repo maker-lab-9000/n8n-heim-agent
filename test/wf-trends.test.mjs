@@ -19,15 +19,18 @@ async function pipeline(answers) {
     result: [{ metric: { instance: '192.0.2.24:9100' }, values: [[T - 86400 * 2, q.json.query.qid === 'cpu_busy' ? '50' : '1'], [T, q.json.query.qid === 'cpu_busy' ? '99' : '1']] }] } }) } }));
   nodes.Aggregate = await runCode(code('Aggregate'), { nodes, input: http });
   nodes.Prompt = await runCode(code('Prompt'), { nodes, input: nodes.Aggregate });
-  const stages = [['Analyst', 'Check deepseek'], ['Analyst (Claude)', 'Check claude'], ['Analyst (local)', null]];
+  // follow the workflow's own wiring: each answer goes to the next analyst node that runs
+  const to = (from, out = 0) => ((wf.connections[from] || {}).main[out] || []).map((c) => c.node);
   const routes = [];
-  for (let i = 0; i < stages.length && i < answers.length; i++) {
-    const [name, check] = stages[i];
-    nodes[name] = [{ json: answers[i] }];
-    if (!check) break;
-    const r = await runCode(code(check), { nodes, input: nodes[name] });
+  let cur = to('Prompt')[0];
+  for (const ans of answers) {
+    nodes[cur] = [{ json: ans }];
+    const next = to(cur)[0];
+    if (next === 'Analysis') break;
+    const r = await runCode(code(next), { nodes, input: nodes[cur] });
     routes.push(r[0].json.__route);
-    if (r[0].json.__route === 0) break;
+    cur = to(to(next)[0], r[0].json.__route)[0];
+    if (cur === 'Analysis') break;
   }
   nodes.Analysis = await runCode(code('Analysis'), { nodes, input: [{ json: {} }] });
   const alerts = await runCode(code('Trend alerts'), { nodes, input: [{ json: { run_id: 1, firing_daily: ['web|trend|old'] } }] });
@@ -52,6 +55,10 @@ test('trends: the workflow chains one analyst per model, each checked before the
   assert.deepEqual(to('Prompt'), ['Analyst']);
   assert.deepEqual(to('deepseek answered?', 0), ['Analysis']);
   assert.deepEqual(to('deepseek answered?', 1), ['Analyst (Claude)']);
+  assert.deepEqual(to('deepseek answered?', 2), ['Analyst (DeepSeek retry)']);
+  assert.deepEqual(to('Analyst (DeepSeek retry)'), ['Check deepseek retry']);
+  assert.deepEqual(to('deepseek retry answered?', 0), ['Analysis']);
+  assert.deepEqual(to('deepseek retry answered?', 1), ['Analyst (Claude)']);
   assert.deepEqual(to('claude answered?', 1), ['Analyst (local)']);
   assert.deepEqual(to('Analyst (local)'), ['Analysis']);
   assert.deepEqual(to('Save run').sort(), ['Open incidents', 'Trend alerts']);
@@ -75,16 +82,16 @@ test('trends: aggregate flags cpu_busy, counts the failed query, prompt has fact
   const user = JSON.parse(nodes.Prompt[0].json.user);
   assert.ok(user.categories.CPU.some((r) => r.qid === 'cpu_busy'));
   assert.ok(Array.isArray(user.changeCandidates));
-  assert.deepEqual(routes, [1, 1]);
+  assert.deepEqual(routes, [2, 1, 1], "empty -> retry; the retry and Claude error -> next model");
 });
 
-test('trends: an empty DeepSeek answer falls through to the next model, whose answer is used', async () => {
-  const { nodes, alerts, msg, routes } = await pipeline([{ text: '' }, { text: '```json\n' + JSON.stringify(ANSWER) + '\n```' }]);
-  assert.deepEqual(routes, [1, 0]);
+test('trends: DeepSeek empty twice (first try and retry) falls through to the next model, whose answer is used', async () => {
+  const { nodes, alerts, msg, routes } = await pipeline([{ text: '' }, { text: '' }, { text: '```json\n' + JSON.stringify(ANSWER) + '\n```' }]);
+  assert.deepEqual(routes, [2, 1, 0]);
   const p = nodes.Analysis[0].json.p;
   assert.equal(p.headline, 'CPU hot on worker-vm');
   assert.equal(p.model, inv.global.models.providers.claude.model);
-  assert.match(p.error, /deepseek: empty answer/);
+  assert.match(p.error, /deepseek: empty answer, retry: empty answer/);
   assert.deepEqual(alerts[0].json.alerts.map((a) => [a.fingerprint, a.status]), [['worker-vm|trend|cpu-busy', 'firing'], ['web|trend|old', 'resolved']]);
   const m = msg[0].json.messages[0].payload;
   assert.equal(m.chat_id, '77');
@@ -128,4 +135,27 @@ test('trends: the incidents query carries source, so findings of this report are
   const q = node(wf, 'Open incidents').parameters.query;
   assert.match(q, /\bsource\b/);
   assert.match(q, /LIMIT 10\b/);
+});
+
+test('trends: an empty DeepSeek answer is retried once; the retry answer wins', async () => {
+  const { nodes, routes } = await pipeline([{ text: '' }, { text: JSON.stringify(ANSWER) }]);
+  assert.deepEqual(routes, [2, 0]);
+  assert.equal(nodes.Analysis[0].json.p.model, inv.global.models.providers.deepseek.model);
+  assert.equal(nodes.Analysis[0].json.p.error, null);
+});
+
+test('trends: broken DeepSeek JSON is not retried (only an empty answer is)', async () => {
+  const { routes } = await pipeline([{ text: 'not json' }, { text: JSON.stringify(ANSWER) }]);
+  assert.deepEqual(routes, [1, 0]);
+});
+
+test('trends: the local model gets the compact payload and a shorter fact block', async () => {
+  const { nodes } = await pipeline([{ text: JSON.stringify(ANSWER) }]);
+  const p = nodes.Prompt[0].json;
+  const local = node(wf, 'Analyst (local)').parameters;
+  assert.match(local.text, /json\.user_local/);
+  assert.match(local.messages.messageValues[0].message, /json\.system_local/);
+  assert.ok(p.user_local.length < p.user.length / 2, `${p.user_local.length} vs ${p.user.length}`);
+  assert.ok(p.system_local.length <= p.system.length, "facts capped at 3000 chars (the example inventory fits already)");
+  assert.ok(JSON.parse(p.user_local).okRows);
 });

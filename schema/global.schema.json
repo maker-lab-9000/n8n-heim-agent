@@ -94,6 +94,7 @@
               "cloud": { "type": "boolean" },
               "max_tokens": { "type": "integer" },
               "timeout_s": { "type": "integer" },
+              "retry_empty": { "type": "boolean", "description": "daily analyst, cloud models: one more try when the model answers with nothing (no error), before the next model" },
               "price_in": { "type": "number", "description": "per million tokens" },
               "price_out": { "type": "number" }
             }
