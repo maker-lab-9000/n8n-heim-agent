@@ -102,14 +102,14 @@ test('alerts: one table; ID is the incident, mute when muted, - without an open 
   assert.equal(formatCommand(tinv, A('alerts'), { alerts: [] }, NOW)[0].payload.text, '✅ Nothing firing.');
 });
 
-test('show: the incident card with its root cause, alerts table and actions; closed ones offer Reopen', () => {
-  const r = { code: 'INC-0042', title: 'pool-a usage up 6 points in 3 days', severity: 'warning', status: 'diagnosed', mode: 'on_demand', hosts: ['pve-lab'], services: [],
-    opened_at: '2026-12-07T08:00:00Z', investigation: { status: 'done', root_cause: 'batch writes ×2', confidence: 'medium' },
-    alerts: [{ fingerprint: 'pve-lab|thin|', severity: 'warning', summary: 'pool-a +6pt (pve-lab)', status: 'firing', since: '2026-12-07T08:00:00Z' }] };
-  const [m] = formatCommand(tinv, A('show', { ref: 'INC-0042' }), r, NOW);
-  assert.match(m.payload.text, /^🟠 <b>INC-0042<\/b> · diagnosed · 2 h\n.*\nhosts pve-lab · on_demand\nRCA \(medium\): batch writes ×2\n<pre>S ST  AGE ALERT\nW on  2h  pool-a \+6pt<\/pre>$/);
-  assert.deepEqual(m.payload.reply_markup.inline_keyboard.flat().map((b) => decodeCallback(b.callback_data).action), ['inv', 'mute', 'cls', 'dis']);
-  const closed = formatCommand(tinv, A('show', { ref: 'INC-0042' }), Object.assign({}, r, { status: 'resolved' }), NOW)[0];
+test('show: the incident card, the same message the incident manager sends; closed ones offer Reopen', () => {
+  const card = { id: 42, code: 'INC-0042', title: 'Pool filling', severity: 'warning', status: 'diagnosed', mode: 'on_demand', hosts: ['pve-lab'], services: [],
+    opened_at: '2026-12-07T08:00:00Z', investigation: { status: 'done', summary: 'batch writes ×2', root_cause: 'batch writes ×2', confidence: 'medium' },
+    alerts: [{ fingerprint: 'pve-lab|thin|', name: 'pool-a', severity: 'warning', summary: 'pool-a +6pt', status: 'firing', value: 81.8, unit: '%', threshold: 80, op: '>' }] };
+  const [m] = formatCommand(tinv, A('show', { ref: 'INC-0042' }), { code: 'INC-0042', card }, NOW);
+  assert.match(m.payload.text, /^🟠 <b>Pool filling<\/b>\n<i>INC-0042 · pve-lab · 08:00<\/i>\n<pre>pool-a {25}81\.8%\nThreshold {22}80\.0%<\/pre>\nbatch writes ×2\n<i>Diagnosed · medium confidence · 1 alert · Updated 10:00<\/i>$/);
+  assert.deepEqual(m.payload.reply_markup.inline_keyboard.flat().map((b) => decodeCallback(b.callback_data).action), ['deep', 'mute', 'mor']);
+  const closed = formatCommand(tinv, A('show', { ref: 'INC-0042' }), { code: 'INC-0042', card: Object.assign({}, card, { status: 'resolved' }) }, NOW)[0];
   assert.equal(decodeCallback(closed.payload.reply_markup.inline_keyboard[0][0].callback_data).action, 'rop');
 });
 
@@ -147,4 +147,47 @@ test('help: a command without its argument gets its own usage line; plain /help 
   const mute = formatCommand(inv, A('help', { topic: 'mute' }), {}, NOW)[0].payload.text;
   assert.doesNotMatch(mute, /\/unmute|\/status/, 'only the /mute line');
   assert.match(formatCommand(inv, A('help'), {}, NOW)[0].payload.text, /^<b>Commands<\/b>\n\/status[\s\S]*\/trends/);
+});
+
+// The card follows the buttons (lib/card.js): More ••• and ‹ Back swap its keyboard, state changes edit it.
+const cardFix = (o) => Object.assign({ id: 3, code: 'INC-3', title: 'Disk full', severity: 'warning', status: 'open', hosts: ['web'], services: [], opened_at: NOW,
+  telegram_message_id: 50, investigation: null, alerts: [] }, o);
+const actsOf = (m) => m.payload.reply_markup.inline_keyboard.flat().map((b) => b.callback_data && decodeCallback(b.callback_data).action);
+
+test('more: the pressed card gets the Close/Dismiss/Resolve/Back keyboard', () => {
+  const ms = formatCommand(tinv, A('more', { ref: 'INC-3', callback_id: 'q', message_id: 5 }), { type: 'more', code: 'INC-3', card: cardFix() }, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['answerCallbackQuery', 'editMessageReplyMarkup']);
+  assert.deepEqual([ms[1].payload.chat_id, ms[1].payload.message_id], [1, 5]);
+  assert.deepEqual(actsOf(ms[1]), ['cls', 'dis', 'res', 'bck']);
+});
+
+test('back: the keyboard of the current state, never a stale one', () => {
+  const ms = formatCommand(tinv, A('back', { ref: 'INC-3', callback_id: 'q', message_id: 5 }), { type: 'back', code: 'INC-3', card: cardFix({ status: 'resolved' }) }, NOW);
+  assert.deepEqual(actsOf(ms[1]), ['rop']);
+});
+
+test('close: the card is edited to resolved, next to the short reply', () => {
+  const ms = formatCommand(tinv, A('close', { ref: 'INC-3', callback_id: 'q' }), { code: 'INC-3', closed: 1, status: 'resolved', firing: 0, card: cardFix({ status: 'resolved' }) }, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['answerCallbackQuery', 'sendMessage', 'editMessageText']);
+  assert.equal(ms[2].payload.message_id, 50);
+  assert.match(ms[2].payload.text, /^✅ <b>Disk full<\/b>/);
+  assert.deepEqual([ms[2].kind, ms[2].incident_id], ['card_edit', 3]);
+});
+
+test('a state change on an incident without a stored card only replies', () => {
+  const ms = formatCommand(tinv, A('dismiss', { ref: 'INC-3' }), { code: 'INC-3', card: cardFix({ status: 'dismissed', telegram_message_id: null }) }, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['sendMessage']);
+});
+
+test('more on a closed card shows its real buttons and refreshes the text', () => {
+  const ms = formatCommand(tinv, A('more', { ref: 'INC-3', callback_id: 'q', message_id: 5 }), { type: 'more', code: 'INC-3', card: cardFix({ status: 'resolved' }) }, NOW);
+  assert.equal(ms[1].method, 'editMessageText');
+  assert.deepEqual(actsOf(ms[1]), ['rop']);
+  assert.match(ms[1].payload.text, /^✅ /);
+});
+
+test('back refreshes the card text too, not only the keyboard', () => {
+  const ms = formatCommand(tinv, A('back', { ref: 'INC-3', callback_id: 'q', message_id: 5 }), { type: 'back', code: 'INC-3', card: cardFix() }, NOW);
+  assert.equal(ms[1].method, 'editMessageText');
+  assert.equal(ms[1].payload.message_id, 5);
 });

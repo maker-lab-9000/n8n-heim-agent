@@ -161,3 +161,19 @@ test('dig deeper: the previous report goes into the user message', async () => {
   const plain = await upToPrompt({ incident_id: 4, trigger: 'telegram' });
   assert.doesNotMatch(plain.prompt[0].json.user, /previous_report/);
 });
+
+test('HLA 20: the incident card shows Investigating at start and Diagnosed when the report is saved', async () => {
+  const w = wf;
+  const code = (n) => node(w, n).parameters.jsCode;
+  const card = (o) => Object.assign({ id: 20, code: 'INC-0020', title: 'Disk filling', severity: 'warning', status: 'investigating', hosts: ['web'], services: [],
+    opened_at: new Date().toISOString(), telegram_message_id: 61, alerts: [], investigation: { status: 'running' } }, o);
+  const nodesStart = { Config: [{ json: { inventory: inv } }] };
+  const s = await runCode(code('Card edit (start)'), { nodes: nodesStart, input: [{ json: { card: card({}) } }] });
+  assert.equal(s[0].json.messages[0].method, 'editMessageText');
+  assert.match(s[0].json.messages[0].payload.text, /<i>Investigating ·/);
+  const d = await runCode(code('Card edit (done)'), { nodes: nodesStart, input: [{ json: { card: card({ status: 'diagnosed', investigation: { status: 'done', summary: 'Log rotation broke.', confidence: 'high' } }) } }] });
+  assert.match(d[0].json.messages[0].payload.text, /Log rotation broke\.\n<i>Diagnosed · high confidence/);
+  assert.deepEqual(await runCode(code('Card edit (start)'), { nodes: nodesStart, input: [{ json: { card: null } }] }), []);
+  assert.deepEqual(w.connections.Start.main[0].map((c) => c.node).includes('Card (start)'), true);
+  assert.deepEqual(w.connections.Save.main[0].map((c) => c.node).includes('Card (done)'), true);
+});

@@ -88,9 +88,9 @@ test('trends: an empty DeepSeek answer falls through to the next model, whose an
   assert.deepEqual(alerts[0].json.alerts.map((a) => [a.fingerprint, a.status]), [['worker-vm|trend|cpu-busy', 'firing'], ['web|trend|old', 'resolved']]);
   const m = msg[0].json.messages[0].payload;
   assert.equal(m.chat_id, '77');
-  assert.match(m.text, /<b>Categories<\/b>\n<pre>C CPU /); // flags say crit (99%), worse than the analyst
-  assert.match(m.text, /<pre>  HOST    METRIC\nI worker… CPU busy\n  50% → 99% · batch job<\/pre>/);
-  assert.match(m.text, /<b>Open incidents \(2\)<\/b>\n<pre>S INCIDENT HOST    STATUS\nC INC-0003 web     open\n  Disk full\n/);
+  assert.match(m.text, /^🔴 <b>Homelab health<\/b>/); // flags say crit (99%), worse than the analyst
+  assert.match(m.text, /<b>Active findings<\/b>\n<pre>🔴 \S+ CPU busy +99\.0%/);
+  assert.doesNotMatch(m.text, /<b>Trends/, 'the CPU move is already a finding');
 });
 
 test('trends: the first valid answer wins and later stages do not matter', async () => {
@@ -107,9 +107,8 @@ test('trends: no model -> threshold-only report with category lines, and no inci
   assert.match(p.error, /deepseek: no JSON in the answer; claude: Bad request; local: local down/);
   assert.deepEqual(alerts, []);
   const text = msg[0].json.messages[0].payload.text;
-  assert.match(text, /<pre>C CPU /);
-  assert.match(text, /<b>Findings<\/b>\n<pre>S HOST    COMPONENT\nC /);
-  assert.match(text, /none \(thresholds only\)/);
+  assert.match(text, /<b>Active findings<\/b>\n<pre>🔴 /);
+  assert.match(text, /Thresholds only: no model answered/);
 });
 
 test('trends: the page holds rows, 7-day series and needs; the message links to it', async () => {
@@ -122,5 +121,11 @@ test('trends: the page holds rows, 7-day series and needs; the message links to 
   assert.equal(page.page.cats.length, 8);
   assert.equal(page.page.trends[0].metric, 'CPU busy');
   assert.equal(page.page.trends[0].series.length, 7);
-  assert.match(msg[0].json.messages[0].payload.text, /📊 <a href="https:\/\/[^"]+\/webhook\/hla-report\?k=efef/);
+  assert.match(msg[0].json.messages[0].payload.reply_markup.inline_keyboard[0][0].url, /\/webhook\/hla-report\?k=efef/);
+});
+
+test('trends: the incidents query carries source, so findings of this report are not listed as Open again', () => {
+  const q = node(wf, 'Open incidents').parameters.query;
+  assert.match(q, /\bsource\b/);
+  assert.match(q, /LIMIT 10\b/);
 });
