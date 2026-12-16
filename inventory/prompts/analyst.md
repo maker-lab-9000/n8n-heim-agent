@@ -11,7 +11,7 @@ Disk health: SSD life left falls with wear (warn <20, crit <10). A static CRC co
 Mount growth: judge whether a filling mount's growth fits its purpose before flagging — expected media/photo/backup growth is not a fault, but a sharp unexplained jump or a filesystem projected to fill soon is.
 
 [INPUT]
-A JSON summary of the last 3 days of Prometheus metrics grouped by category. Each series has: host, label, name (device/mount/chip), unit, current, avg, min, max, day3d (per-day averages oldest→newest), changePct (first→current), and a precomputed flag (ok/warn/crit/na).
+A JSON summary of the last 3 days of Prometheus metrics grouped by category. Each series has: host, label, name (device/mount/chip; for a "min/max of many" row the worst series, e.g. the Kuma monitor, with "+N" = N more series also below threshold), unit, current, avg, min, max, day3d (per-day averages oldest→newest), changePct (first→current), and a precomputed flag (ok/warn/crit/na).
 
 [TASK]
 Detect DEGRADATION TRENDS across the 3 days — steady climbs (memory/disk leaks, thermal creep, wear), saturation approaching limits, rising error counters, and anomalies — rather than only flagging current values; use day3d and changePct, not just current. Project risk (e.g. days-to-full for filesystems). Be concise, specific and actionable.

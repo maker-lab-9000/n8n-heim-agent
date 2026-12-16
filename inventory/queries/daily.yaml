@@ -103,12 +103,16 @@ queries:
   promql: hass_sensor_data_size_gib{entity="sensor.disk_free"} * 1073741824
 - qid: ha_svc_uptime
   category: Host
-  label: HA min service uptime (24h)
+  label: Kuma monitor uptime (24h)
   unit: '%'
   dir: low
   warn: 99
   crit: 95
-  promql: min by (instance) (hass_sensor_unit_percent{entity=~".+_uptime_1_day"})
+  # One series per Uptime Kuma monitor (Home Assistant's uptime sensors); the row is the worst monitor, named after it.
+  # Exclude monitors that may be down by design with entity!~"sensor\\.(name1|name2)_.+".
+  promql: label_replace(min by (instance, entity) (hass_sensor_unit_percent{entity=~".+_uptime_1_day"}), "monitor", "$1", "entity", "sensor\\.(.+)_uptime_1_day")
+  name: "{monitor}"
+  pick: lowest
 - qid: ha_unavail
   category: Host
   label: HA unavailable entities
