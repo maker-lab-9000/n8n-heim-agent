@@ -98,6 +98,6 @@ export default (inv) => {
   const w = wf('HLA 45 Trends: Daily report',
     `Twice daily (${times.join(', ')}) or on /trends: ${inv.queries.queries.length} PromQL queries over ${inv.queries.window.days} days -> aggregate -> analyst (${stages.map((st) => st.key).join(' -> ')}, each tried in turn until one answers with valid JSON; an empty answer from a model with retry_empty is retried once; the local model gets only the flagged rows) -> trend_runs + findings -> warning+ findings become incidents (source daily) -> report page (HLA 48, 7-day sparklines) -> Telegram report: count line, one table of active findings, short trends, green system checks, open and recovered incidents, buttons to the page and Grafana.`,
     nodes, edges, { executionTimeout: 45 * 60 });
-  stages.forEach((st) => { w.connections[`${st.node} model`] = { ai_languageModel: [[{ node: st.node, type: 'ai_languageModel', index: 0 }]] }; });
+  for (const c of stages.flatMap((st) => [st.node, st.retry].filter(Boolean))) w.connections[`${c} model`] = { ai_languageModel: [[{ node: c, type: 'ai_languageModel', index: 0 }]] };
   return w;
 };

@@ -159,3 +159,12 @@ test('trends: the local model gets the compact payload and a shorter fact block'
   assert.ok(p.system_local.length <= p.system.length, "facts capped at 3000 chars (the example inventory fits already)");
   assert.ok(JSON.parse(p.user_local).okRows);
 });
+
+test('trends: every analyst chain, the retry included, has its model connected (n8n refuses to activate otherwise)', () => {
+  const chains = wf.nodes.filter((x) => x.type === '@n8n/n8n-nodes-langchain.chainLlm').map((x) => x.name);
+  assert.ok(chains.includes('Analyst (DeepSeek retry)'));
+  for (const c of chains) {
+    const m = (wf.connections[`${c} model`] || {}).ai_languageModel;
+    assert.deepEqual(m && m[0].map((x) => x.node), [c], c);
+  }
+});
