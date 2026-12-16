@@ -21,7 +21,9 @@
           "dir": { "enum": ["high", "low", "one", "zero", "info", "vmup"] },
           "warn": { "type": ["number", "null"] },
           "crit": { "type": ["number", "null"] },
-          "promql": { "type": "string" }
+          "promql": { "type": "string" },
+          "name": { "type": "string", "description": "row name from the series labels, {label} or {a|b} as in qids.yaml names; default: disk, PVE id or device/mountpoint" },
+          "pick": { "enum": ["lowest", "highest"], "description": "one row per host: the series with the worst current value, named after it, +N for more series that flag warn or crit" }
         }
       }
     }

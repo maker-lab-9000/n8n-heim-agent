@@ -120,3 +120,17 @@ test('7 days fetched: day7d for the page; current/avg/min/max/day3d/changePct fr
   assert.deepEqual([row.min, row.max, row.current], [40, 70, 70]);
   assert.equal(row.changePct, 75);
 });
+
+test('pick lowest: one row per host, the worst series named by the name template, +N more flagged', () => {
+  const q = mq({ qid: 'ha_svc_uptime', category: 'Host', label: 'Kuma monitor uptime (24h)', dir: 'low', warn: 99, crit: 95, name: '{monitor}', pick: 'lowest' });
+  const mon = (monitor, v) => flat(Object.assign({ monitor, entity: `sensor.${monitor}_uptime_1_day` }, HA), v);
+  const r = agg([item(q, matrix(mon('grafana', 100), mon('scraper', 0), mon('wiki', 97), mon('dns', 99.95)))]).payload;
+  assert.equal(r.categories.Host.length, 1, 'one row, not one per monitor');
+  assert.deepEqual([r.categories.Host[0].name, r.categories.Host[0].current, r.categories.Host[0].flag], ['scraper +1', 0, 'crit'], 'wiki (warn) counts, dns (ok) does not');
+  assert.deepEqual(r.counts, { crit: 1, warn: 0, naQueries: 0 }, 'the hidden series do not count twice');
+  assert.equal(r.topAlerts[0].name, 'scraper +1');
+  const ok = agg([item(q, matrix(mon('grafana', 100), mon('dns', 99.95)))]).payload.categories.Host[0];
+  assert.deepEqual([ok.name, ok.current, ok.flag], ['dns', 99.95, 'ok']);
+  // without pick every series is a row; name falls back to the default naming
+  assert.equal(agg([item(mq({ category: 'Host', name: '{monitor}' }), matrix(mon('a', 1), mon('b', 2)))]).payload.categories.Host.map((x) => x.name).join(), 'a,b');
+});
