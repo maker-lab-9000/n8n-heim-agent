@@ -204,7 +204,7 @@ test('close and reopen: resolved without the dialog, idempotent, back to open or
     assert.deepEqual([row.resolved_at, row.rec], [null, true]);
     assert.equal((await cmd({ type: 'reopen', ref: 'INC-0001' })).reopened, 0);
     assert.match((await cmd({ type: 'close', ref: 'INC-0404' })).error, /unknown incident/);
-    let sh = await cmd({ type: 'show', ref: 'inc-0001' });
+    const sh = await cmd({ type: 'show', ref: 'inc-0001' });
     assert.deepEqual([sh.code, sh.status, sh.hosts, sh.alerts.length, sh.alerts[0].status, sh.investigation], ['INC-0001', 'recovered', ['vm1'], 1, 'resolved', null]);
     assert.ok((await cmd({ type: 'status' })).incidents[0].recovered_at);
     assert.deepEqual((await cmd({ type: 'close_recovered' })).codes, ['INC-0001']);

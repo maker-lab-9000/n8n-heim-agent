@@ -4,7 +4,7 @@ const inv = $('Config').first().json.inventory;
 const resp = $input.first().json;
 // HTTP Request (full response, text format) puts the reply text in `data`.
 const raw = resp.body !== undefined ? resp.body : resp.data;
-let body = null;
+let body;
 try { body = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { body = null; }
 if (body && body.ok === false && [401, 404].includes(body.error_code)) throw new Error(`Telegram rejected the bot token (${body.description}). Check the n8n env var ${inv.global.telegram.token_env}.`);
 if (!body || !body.ok || !(body.result || []).length) return [];

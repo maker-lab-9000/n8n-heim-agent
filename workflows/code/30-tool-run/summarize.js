@@ -7,7 +7,7 @@ const items = $input.all();
 const cloud = input.cloud === true || input.cloud === 'true';
 let out;
 let meta;
-let started = Date.now();
+let started;
 const refused = items[0].json.route === 'refused';
 if (refused) {
   meta = items[0].json.meta;

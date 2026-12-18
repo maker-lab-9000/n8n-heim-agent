@@ -5,8 +5,8 @@ const inv = $('Config').first().json.inventory;
 const r = $('Start').first().json.r;
 const pr = $('Prompt').first().json;
 const agent = $('Investigator').first().json || {};
-let writer = null;
-let rows = [];
+let writer;
+let rows;
 try { writer = $('Writer').first().json || {}; } catch (e) { writer = null; } // ran only when the agent wrote nothing
 try { rows = $('Load evidence').all().map((i) => i.json).filter((s) => s && s.seq); } catch (e) { rows = []; }
 const steps = agent.intermediateSteps || [];

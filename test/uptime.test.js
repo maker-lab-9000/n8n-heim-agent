@@ -20,7 +20,7 @@ test('down twice in a row fires; once does not', () => {
 });
 
 test('up twice after firing resolves; a single up does not', () => {
-  let s = { monitors: { App: { down: 2, up: 0, firing: true, host: 'app' } } };
+  const s = { monitors: { App: { down: 2, up: 0, firing: true, host: 'app' } } };
   let r = kumaDecide(inv, [mon('App', 1)], s, NOW);
   assert.deepEqual(r.alerts, []);
   r = kumaDecide(inv, [mon('App', 1)], r.state, NOW);
