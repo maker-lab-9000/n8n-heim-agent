@@ -25,9 +25,11 @@ ORDER BY (severity = 'critical') DESC, (status = 'recovered'), opened_at DESC LI
 const SAVE_PAGE = 'UPDATE trend_runs SET page = $1::jsonb WHERE id = $2 RETURNING page_key;';
 
 // One chain per model, so an empty or unparseable answer (not only an error) moves on to the next.
-const chain = (name, position) => ({
+// The local model reads the compact prompt (user_local / system_local).
+const chain = (name, position, local) => ({
   name, type: '@n8n/n8n-nodes-langchain.chainLlm', typeVersion: 1.9, position, onError: 'continueRegularOutput',
-  parameters: { promptType: 'define', text: "={{ $('Prompt').first().json.user }}", messages: { messageValues: [{ message: "={{ $('Prompt').first().json.system }}" }] } },
+  parameters: { promptType: 'define', text: `={{ $('Prompt').first().json.user${local ? '_local' : ''} }}`,
+    messages: { messageValues: [{ message: `={{ $('Prompt').first().json.system${local ? '_local' : ''} }}` }] } },
 });
 
 export default (inv) => {
@@ -37,25 +39,33 @@ export default (inv) => {
   const minute = Number((times[0] || '07:00').split(':')[1]);
   const stages = analystStages(inv);
   if (!stages.some((st) => st.key !== 'local')) throw new Error('models.daily_analyst.chain needs claude or deepseek');
-  const modelNode = (st, i) => {
-    const pos = [2400 + i * 480, 360 + i * 120];
-    const name = `${st.node} model`;
+  const modelNode = (st, i, node = st.node, pos = [2400 + i * 480, 360 + i * 120]) => {
+    const name = `${node} model`;
     if (st.key === 'local') return { name, type: '@n8n/n8n-nodes-langchain.lmChatOpenAi', typeVersion: 1.3, position: pos,
       parameters: { model: { __rl: true, value: prov.local.model, mode: 'id' }, options: { maxTokens: prov.local.max_tokens || 4096, temperature: 0.2, timeout: (prov.local.timeout_s || 1800) * 1000 } },
       credentials: { openAiApi: { name: '{{CRED:local_llm}}' } } };
     return n[st.key](prov[st.key], pos, name);
   };
   const stageNodes = []; const stageEdges = [];
+  const sw = (name, position, outputs) => ({ name, type: 'n8n-nodes-base.switch', typeVersion: 3.3, position,
+    parameters: { mode: 'expression', numberOutputs: outputs, output: '={{ $json.__route }}' } });
   stages.forEach((st, i) => {
     const x = 2400 + i * 480;
     const last = i === stages.length - 1;
-    stageNodes.push(chain(st.node, [x, i * 120]), modelNode(st, i));
+    const next = last ? 'Analysis' : stages[i + 1].node;
+    stageNodes.push(chain(st.node, [x, i * 120], st.key === 'local'), modelNode(st, i));
     if (i === 0) stageEdges.push(['Prompt', st.node]);
-    if (last) { stageEdges.push([st.node, 'Analysis']); return; }
+    if (last && !st.retry) { stageEdges.push([st.node, 'Analysis']); return; }
     const check = `Check ${st.key}`; const route = `${st.key} answered?`;
-    stageNodes.push(Object.assign(n.code(check, 'code/45-daily-trends/route.js'), { position: [x + 160, i * 120] }),
-      { name: route, type: 'n8n-nodes-base.switch', typeVersion: 3.3, position: [x + 320, i * 120], parameters: { mode: 'expression', numberOutputs: 2, output: '={{ $json.__route }}' } });
-    stageEdges.push([st.node, check], [check, route], [route, 0, 'Analysis'], [route, 1, stages[i + 1].node]);
+    stageNodes.push(Object.assign(n.code(check, `code/45-daily-trends/${st.retry ? 'route-retry' : 'route'}.js`), { position: [x + 160, i * 120] }),
+      sw(route, [x + 320, i * 120], st.retry ? 3 : 2));
+    stageEdges.push([st.node, check], [check, route], [route, 0, 'Analysis'], [route, 1, next]);
+    if (!st.retry) return;
+    // one more try of the same model after an empty answer, then on as before
+    const rcheck = `Check ${st.key} retry`; const rroute = `${st.key} retry answered?`;
+    stageNodes.push(chain(st.retry, [x, i * 120 - 240]), modelNode(st, i, st.retry, [x, i * 120 + 600]),
+      Object.assign(n.code(rcheck, 'code/45-daily-trends/route.js'), { position: [x + 160, i * 120 - 240] }), sw(rroute, [x + 320, i * 120 - 240], 2));
+    stageEdges.push([route, 2, st.retry], [st.retry, rcheck], [rcheck, rroute], [rroute, 0, 'Analysis'], [rroute, 1, next]);
   });
   const ax = 2400 + stages.length * 480;
   const nodes = [
@@ -86,8 +96,8 @@ export default (inv) => {
     ['Aggregate', 'Prompt'], ...stageEdges,
     ['Analysis', 'Save run'], ['Save run', 'Trend alerts'], ['Trend alerts', 'Incident manager'], ['Save run', 'Open incidents'], ['Open incidents', 'Page'], ['Page', 'Save page'], ['Save page', 'Message'], ['Message', 'Send']];
   const w = wf('HLA 45 Trends: Daily report',
-    `Twice daily (${times.join(', ')}) or on /trends: ${inv.queries.queries.length} PromQL queries over ${inv.queries.window.days} days -> aggregate -> analyst (${stages.map((st) => st.key).join(' -> ')}, each tried in turn until one answers with valid JSON) -> trend_runs + findings -> warning+ findings become incidents (source daily) -> report page (HLA 48, 7-day sparklines) -> Telegram report: count line, one table of active findings, short trends, green system checks, open and recovered incidents, buttons to the page and Grafana.`,
+    `Twice daily (${times.join(', ')}) or on /trends: ${inv.queries.queries.length} PromQL queries over ${inv.queries.window.days} days -> aggregate -> analyst (${stages.map((st) => st.key).join(' -> ')}, each tried in turn until one answers with valid JSON; an empty answer from a model with retry_empty is retried once; the local model gets only the flagged rows) -> trend_runs + findings -> warning+ findings become incidents (source daily) -> report page (HLA 48, 7-day sparklines) -> Telegram report: count line, one table of active findings, short trends, green system checks, open and recovered incidents, buttons to the page and Grafana.`,
     nodes, edges, { executionTimeout: 45 * 60 });
-  stages.forEach((st) => { w.connections[`${st.node} model`] = { ai_languageModel: [[{ node: st.node, type: 'ai_languageModel', index: 0 }]] }; });
+  for (const c of stages.flatMap((st) => [st.node, st.retry].filter(Boolean))) w.connections[`${c} model`] = { ai_languageModel: [[{ node: c, type: 'ai_languageModel', index: 0 }]] };
   return w;
 };

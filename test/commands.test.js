@@ -18,7 +18,7 @@ test('callbacks get an answerCallbackQuery; mute confirms count', () => {
 
 test('history, alerts, evidence and help render; unauthorized and ack-only stay quiet', () => {
   assert.match(formatCommand(inv, A('history', { ref: 'web' }), { incidents: [{ code: 'INC-1', title: 'x', opened_at: '2026-11-01T00:00:00Z', status: 'resolved', root_cause: 'fan' }] }, NOW)[0].payload.text, /INC-1.*fan/s);
-  assert.match(formatCommand(inv, A('alerts'), { alerts: [{ fingerprint: 'web|cpu_busy|', severity: 'warning', summary: 'CPU', code: 'INC-3', incident_status: 'open' }] }, NOW)[0].payload.text, /3    W web +CPU/);
+  assert.match(formatCommand(inv, A('alerts'), { alerts: [{ fingerprint: 'web|cpu_busy|', severity: 'warning', summary: 'CPU', code: 'INC-3', incident_status: 'open' }] }, NOW)[0].payload.text, /3     W web +CPU/);
   assert.match(formatCommand(inv, A('evidence', { ref: 'INC-3' }), { steps: [{ seq: 1, tool: 'loki', function: 'recent_errors', target: 'web', ok: true, evidence_url: 'http://g/x' }] }, NOW)[0].payload.text, /E1.*loki\.recent_errors web.*href="http:\/\/g\/x"/s);
   assert.match(formatCommand(inv, A('help'), {}, NOW)[0].payload.text, /\/investigate/);
   assert.deepEqual(formatCommand(inv, A('unauthorized'), {}, NOW), []);
@@ -89,15 +89,17 @@ test('status: active incidents as a 36-wide table, recovered folded by host, but
   assert.match(formatCommand(tinv, A('status'), { incidents: [], firing: 0 }, NOW)[0].payload.text, /No open incidents/);
 });
 
-test('alerts: one table; ID is the incident, mute when muted, - without an open incident; a button per incident', () => {
+test('alerts: one table; ID is the incident (* when closed), mute when muted, - without one; a button per open incident', () => {
   const alerts = [
     { fingerprint: 'web|cpu_busy|', severity: 'critical', summary: 'CPU 99%', code: 'INC-3', incident_status: 'open', hosts: ['web'], since: '2026-12-07T09:30:00Z' },
     { fingerprint: 'web|load_per_core|', severity: 'warning', summary: 'Load high', code: 'INC-3', incident_status: 'open', hosts: ['web'] },
     { fingerprint: 'x|fs_used|/', severity: 'warning', summary: 'Disk 85%', code: 'INC-1', incident_status: 'resolved' },
-    { fingerprint: 'iot-hub|cpu_busy|', severity: 'info', summary: 'CPU ha', muted: true }];
+    { fingerprint: 'iot-hub|cpu_busy|', severity: 'info', summary: 'CPU ha', muted: true },
+    { fingerprint: 'y|fs_used|/', severity: 'warning', summary: 'Disk 90%' }];
   const [m] = formatCommand(tinv, A('alerts'), { alerts }, NOW);
-  assert.match(m.payload.text, /^<b>4 firing<\/b> · 1 incident\n/);
-  assert.equal(pre(m.payload.text), 'ID   S HOST    AGE WHAT\n3    C web     30m CPU 99%\n3    W web         Load high\n-    W x           Disk 85%\nmute I ha          CPU ha');
+  assert.match(m.payload.text, /^<b>5 firing<\/b> · 1 incident\n/);
+  assert.equal(pre(m.payload.text), 'ID    S HOST    AGE WHAT\n3     C web     30m CPU 99%\n3     W web         Load high\n1*    W x           Disk 85%\nmute  I ha          CPU ha\n-     W y           Disk 90%');
+  assert.match(m.payload.text, /<\/pre>\n\* closed, still firing: \/reopen INC-id$/);
   assert.deepEqual(m.payload.reply_markup.inline_keyboard.flat().map((b) => decodeCallback(b.callback_data)), [{ action: 'shw', ref: 'INC-3', arg: '' }]);
   assert.equal(formatCommand(tinv, A('alerts'), { alerts: [] }, NOW)[0].payload.text, '✅ Nothing firing.');
 });
