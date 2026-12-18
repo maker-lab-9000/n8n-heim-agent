@@ -41,18 +41,19 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 
 ## Validation
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, both builds, `make test` on Node 22 and 24 and the database tests on PostgreSQL 16 for every pull request. Locally:
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, `make lint`, both builds, `make test` on Node 22 and 24 and the database tests on PostgreSQL 16 for every pull request. Locally:
 
 ```sh
 npm ci
 make check          # syntax, whitespace, tracked files, secrets, version, dashboard
+make lint           # ESLint; workflows/code bodies see n8n globals and every lib export
 make test
 make build INVENTORY_DIR=./inventory
 make build INVENTORY_DIR=./examples/minimal
 git status --short
 ```
 
-No linter is configured. A `make check` failure names the check and the file. Review new files, images, local links and the staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data.
+ESLint is configured in [eslint.config.mjs](eslint.config.mjs). A `make check` failure names the check and the file. Review new files, images, local links and the staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data.
 
 For authorized staging only, follow [Installation](docs/INSTALLATION.md). Check credential resolution with `make deploy`, run `make smoke` after activation, and verify Telegram, report access, model fallback and node compatibility.
 
