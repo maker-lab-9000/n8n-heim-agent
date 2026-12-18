@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { loadInventory } from '../scripts/load.mjs';
 import { renderWorkflow, loadSource } from '../scripts/build.mjs';

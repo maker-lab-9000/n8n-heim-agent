@@ -1,0 +1,3 @@
+# gitleaks false positives, one fingerprint per line (commit:file:rule:line).
+# targets.js names workflows ({ key: '45-daily-trends', task: 'daily_analyst' }): a workflow key, not an API key.
+81ee7e203cb2db7e9de51781042773a4fd399419:workflows/code/47-usage/targets.js:generic-api-key:6

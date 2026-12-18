@@ -20,7 +20,7 @@ test('auditRequests: one up query, Prometheus alerts, one Loki count per entity 
 test('auditEvaluate: metrics, logs and kuma per entity; transitions only', () => {
   const resp = { up: vec([[{ instance: '10.0.0.2:9100' }, 1], [{ instance: '10.0.0.10:9100' }, 0]]), 'logs:vm1': vec([]) };
   const kuma = { monitors: { App: { down: 0, up: 3, firing: false }, 'CT1 web': { down: 2, up: 0, firing: true } } };
-  let r = a.auditEvaluate(inv, resp, kuma, null, NOW);
+  const r = a.auditEvaluate(inv, resp, kuma, null, NOW);
   const row = (id) => r.rows.find((x) => x.entity_id === id);
   assert.deepEqual([row('pve').metrics_ok, row('vm1').metrics_ok, row('vm1').logs_ok, row('ct1').kuma_ok, row('app').kuma_ok], [true, false, false, false, true]);
   assert.equal(row('db'), undefined);

@@ -8,7 +8,7 @@ const payloads = [];
 $input.all().forEach((it, i) => {
   const p = picked[i];
   const raw = it.json.body !== undefined ? it.json.body : it.json.data;
-  let exec = null;
+  let exec;
   try { exec = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { exec = null; }
   if (it.json.statusCode !== 200 || !exec || !exec.id) return;
   readOk[p.id] = true;

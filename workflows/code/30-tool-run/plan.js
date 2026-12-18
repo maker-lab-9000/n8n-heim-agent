@@ -11,7 +11,7 @@ const plan = planToolCall(inv, {
   query: opt(input.query), at: opt(input.at), args: args || {},
 }, new Date().toISOString());
 const started_ms = Date.now();
-let budget = null;
+let budget;
 try { budget = $('Budget').first().json; } catch (e) { budget = null; }
 const refused = budgetCheck(inv, input, budget && budget.used !== undefined ? budget : null);
 if (refused) return [{ json: { route: 'refused', refused, started_ms, meta: { tool: input.tool, function: input.function, target: input.target || null } } }];

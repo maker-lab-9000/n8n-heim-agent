@@ -106,7 +106,7 @@ export function prepare(wf, { credsByName, idsByBase }) {
       else n.credentials[type] = { id: c.id, name: c.name };
     }
   }
-  let s = JSON.stringify(body).replace(/\{\{WF:([\w.-]+)\}\}/g, (all, base) => {
+  const s = JSON.stringify(body).replace(/\{\{WF:([\w.-]+)\}\}/g, (all, base) => {
     if (idsByBase[base]) return idsByBase[base];
     unresolved.push(base);
     return all;

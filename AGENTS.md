@@ -21,6 +21,7 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 - Read the relevant part of [Architecture](docs/ARCHITECTURE.md) or [Configuration](docs/CONFIGURATION.md). Load only the source and tests needed. Preserve behavior outside the request.
 - Make focused changes. Reuse builders and conventions. Avoid new dependencies unless necessary. Never edit generated workflow JSON or use changes in n8n as the source.
 - In lib, keep `'use strict'`, single-line local requires and exports ending in `// @node-only`. Keep I/O in node bodies. Use `// @lib name` to inject libraries.
+- Commit with your GitHub noreply address (`git config user.email <id>+<user>@users.noreply.github.com`): CI rejects other addresses.
 - Keep secrets in credentials and runtime environment variables. Never commit site data, keys, real executions, personal paths or report links. Use inventory.local for operator configuration.
 - Preserve error paths and explicit fallback states. Log node names and sanitized status details. Never log raw requests or model inputs.
 - Update docs and tests with behavior changes. Avoid deploy, smoke and migration runs against live systems during local development.
@@ -41,20 +42,19 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 
 ## Validation
 
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, `make lint`, both builds, `make test` on Node 22 and 24 and the database tests on PostgreSQL 16 for every pull request. [security.yml](.github/workflows/security.yml) scans the history for secrets (gitleaks; false positives go in [.gitleaksignore](.gitleaksignore)), rejects commits without a GitHub noreply address and runs `npm audit`; [codeql.yml](.github/workflows/codeql.yml) runs CodeQL. See [SECURITY.md](SECURITY.md). Locally:
+
 ```sh
 npm ci
+make check          # syntax, whitespace, tracked files, secrets, version, dashboard
+make lint           # ESLint; workflows/code bodies see n8n globals and every lib export
 make test
 make build INVENTORY_DIR=./inventory
 make build INVENTORY_DIR=./examples/minimal
-make dashboard
-git diff --check
 git status --short
-find lib scripts workflows test -type f \( -name '*.js' -o -name '*.mjs' \) -exec node --check {} \;
-git ls-files --cached --others --exclude-standard | grep -E '(^|/)(dist|node_modules|inventory\.local)/|(^|/)\.env($|\.)' | grep -v '^\.env\.example$'
-git grep -IlEi '(/Users/|/home/|BEGIN .*PRIVATE KEY|[0-9]{8,}:[A-Za-z0-9_-]{30,}|(token|password|api[_-]?key)[[:space:]]*[:=][[:space:]]*[^[:space:]]{16,})'
 ```
 
-No linter is configured. Inspect syntax diagnostics, generated dashboard changes, ignored paths and scan hits. Grep prints filenames only and returns 1 for no matches. Review new files, images, local links and staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data.
+ESLint is configured in [eslint.config.mjs](eslint.config.mjs). A `make check` failure names the check and the file. Review new files, images, local links and the staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data.
 
 For authorized staging only, follow [Installation](docs/INSTALLATION.md). Check credential resolution with `make deploy`, run `make smoke` after activation, and verify Telegram, report access, model fallback and node compatibility.
 
@@ -75,7 +75,8 @@ Rules:
 - While the version is `0.x`, a breaking change bumps MINOR instead of MAJOR, and its commit and pull request say BREAKING with the operator action needed. `1.0.0` is a deliberate decision, not an automatic bump.
 - One bump per branch or pull request, at the highest level among its commits, in a final `chore: vX.Y.Z` commit. Reset lower parts: MINOR resets PATCH to 0, MAJOR resets both.
 - A branch stacked on an unmerged branch bumps from that branch's version.
-- After merging to `main`, tag the merge commit `vX.Y.Z`.
+- CI checks the bump on every pull request (`scripts/check-version.mjs`, from the commit types).
+- After merging to `main`, tag the merge commit `vX.Y.Z` and push the tag: the Release workflow publishes a GitHub Release with generated notes (the tag must match `package.json`).
 - The private and public repositories keep their own version numbers.
 
 ## Definition of done
