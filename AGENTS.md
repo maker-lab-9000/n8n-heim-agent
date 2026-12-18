@@ -75,7 +75,8 @@ Rules:
 - While the version is `0.x`, a breaking change bumps MINOR instead of MAJOR, and its commit and pull request say BREAKING with the operator action needed. `1.0.0` is a deliberate decision, not an automatic bump.
 - One bump per branch or pull request, at the highest level among its commits, in a final `chore: vX.Y.Z` commit. Reset lower parts: MINOR resets PATCH to 0, MAJOR resets both.
 - A branch stacked on an unmerged branch bumps from that branch's version.
-- After merging to `main`, tag the merge commit `vX.Y.Z`.
+- CI checks the bump on every pull request (`scripts/check-version.mjs`, from the commit types).
+- After merging to `main`, tag the merge commit `vX.Y.Z` and push the tag: the Release workflow publishes a GitHub Release with generated notes (the tag must match `package.json`).
 - The private and public repositories keep their own version numbers.
 
 ## Definition of done
