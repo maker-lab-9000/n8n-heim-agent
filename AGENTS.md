@@ -41,7 +41,7 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 
 ## Validation
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, both builds and `make test` on Node 22 and 24 for every pull request. Locally:
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, both builds, `make test` on Node 22 and 24 and the database tests on PostgreSQL 16 for every pull request. Locally:
 
 ```sh
 npm ci
