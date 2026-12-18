@@ -24,13 +24,13 @@ lint:
 	npx eslint .
 
 test:
-	AGENT_DB_URL= node --test test/
+	AGENT_DB_URL= node --test "test/*.test.*js"
 
 PG_TEST_PORT ?= 55433
 test-db:
 	docker run --rm -d --name hla-pg-test -e POSTGRES_PASSWORD=t -e POSTGRES_USER=agent -e POSTGRES_DB=homelab_agent -p 127.0.0.1:$(PG_TEST_PORT):5432 postgres:16-alpine >/dev/null
 	@until docker exec hla-pg-test pg_isready -U agent -d homelab_agent >/dev/null 2>&1; do sleep 1; done; sleep 1
-	AGENT_DB_URL=postgres://agent:t@127.0.0.1:$(PG_TEST_PORT)/homelab_agent node --test --test-concurrency=1 test/; rc=$$?; docker rm -f hla-pg-test >/dev/null; exit $$rc
+	AGENT_DB_URL=postgres://agent:t@127.0.0.1:$(PG_TEST_PORT)/homelab_agent node --test --test-concurrency=1 "test/*.test.*js"; rc=$$?; docker rm -f hla-pg-test >/dev/null; exit $$rc
 
 dashboard:
 	node scripts/dashboard.mjs

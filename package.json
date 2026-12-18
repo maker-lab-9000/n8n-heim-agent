@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test 'test/*.test.*js'",
     "build": "node scripts/build.mjs",
     "deploy": "node scripts/deploy.mjs",
     "lint": "eslint ."

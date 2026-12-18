@@ -97,7 +97,7 @@ jobs:
       - name: node --test (no database)
         env:
           AGENT_DB_URL: ''
-        run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml test/
+        run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml "test/*.test.*js"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -133,4 +133,4 @@ jobs:
       - name: node --test against PostgreSQL
         env:
           AGENT_DB_URL: postgres://agent:t@localhost:5432/homelab_agent
-        run: node --test --test-concurrency=1 test/
+        run: node --test --test-concurrency=1 "test/*.test.*js"
