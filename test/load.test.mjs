@@ -11,7 +11,7 @@ test('the reference inventory loads and compiles', () => {
   assert.equal(inventory.entities.cache.lifecycle, 'maintenance');
   assert.equal(inventory.entities.gateway.observability.expect_logs, true);
   assert.equal(inventory.index.by_pve_id['lxc/412'], 'resolver');
-  assert.equal(inventory.queries.queries.length, 52);
+  assert.equal(inventory.queries.queries.length, 53);
 });
 
 test('examples/minimal compiles with the generic parts inherited from inventory/', () => {

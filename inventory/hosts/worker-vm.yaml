@@ -10,6 +10,9 @@ observability:
     - job: node
       instance: 192.0.2.24:9100
       kind: node_exporter
+    - job: cadvisor
+      instance: 192.0.2.24:8081
+      kind: cadvisor
   loki: '{host="worker-vm"}'
 storage:
   - pool-a
