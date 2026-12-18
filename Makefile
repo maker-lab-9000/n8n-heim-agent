@@ -1,7 +1,7 @@
 # n8n homelab investigation agent. Run `make help`.
 SHELL := /bin/bash
 
-.PHONY: help install check lint test test-db build deploy dashboard smoke clean
+.PHONY: help install check lint test test-db build deploy dashboard smoke integration clean
 
 help:
 	@echo "make install      npm ci"
@@ -13,6 +13,7 @@ help:
 	@echo "make build        validate inventory, compile it, render dist/workflows"
 	@echo "make deploy       preview changes to n8n (N8N_URL, N8N_API_KEY)"
 	@echo "make smoke        live smoke test against n8n (LAN)"
+	@echo "make integration  build, deploy and smoke-test against a throwaway n8n + Postgres (docker; rewrites dist/)"
 
 install:
 	npm ci
@@ -43,6 +44,11 @@ deploy: build   ## dry run; make deploy APPLY=1 [ACTIVATE=1] to write
 
 smoke:
 	node scripts/smoke.mjs
+
+IT_COMPOSE := docker compose -f test/integration/compose.yaml
+integration: build
+	$(IT_COMPOSE) up -d --wait; node scripts/integration.mjs; rc=$$?; \
+	[ $$rc -eq 0 ] || $(IT_COMPOSE) logs --tail 80 n8n; $(IT_COMPOSE) down -v >/dev/null 2>&1; exit $$rc
 
 clean:
 	rm -rf dist
