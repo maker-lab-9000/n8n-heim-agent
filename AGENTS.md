@@ -21,6 +21,7 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 - Read the relevant part of [Architecture](docs/ARCHITECTURE.md) or [Configuration](docs/CONFIGURATION.md). Load only the source and tests needed. Preserve behavior outside the request.
 - Make focused changes. Reuse builders and conventions. Avoid new dependencies unless necessary. Never edit generated workflow JSON or use changes in n8n as the source.
 - In lib, keep `'use strict'`, single-line local requires and exports ending in `// @node-only`. Keep I/O in node bodies. Use `// @lib name` to inject libraries.
+- Commit with your GitHub noreply address (`git config user.email <id>+<user>@users.noreply.github.com`): CI rejects other addresses.
 - Keep secrets in credentials and runtime environment variables. Never commit site data, keys, real executions, personal paths or report links. Use inventory.local for operator configuration.
 - Preserve error paths and explicit fallback states. Log node names and sanitized status details. Never log raw requests or model inputs.
 - Update docs and tests with behavior changes. Avoid deploy, smoke and migration runs against live systems during local development.
@@ -41,7 +42,7 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 
 ## Validation
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, `make lint`, both builds, `make test` on Node 22 and 24 and the database tests on PostgreSQL 16 for every pull request. Locally:
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, `make lint`, both builds, `make test` on Node 22 and 24 and the database tests on PostgreSQL 16 for every pull request. [security.yml](.github/workflows/security.yml) scans the history for secrets (gitleaks; false positives go in [.gitleaksignore](.gitleaksignore)), rejects commits without a GitHub noreply address and runs `npm audit`; [codeql.yml](.github/workflows/codeql.yml) runs CodeQL. See [SECURITY.md](SECURITY.md). Locally:
 
 ```sh
 npm ci
