@@ -3,7 +3,7 @@ tool: home_assistant
 description: Read-only Home Assistant REST API (non-admin token).
 functions:
   states:
-    description: Current state and attributes of one entity (args.entity_id) or a filtered list (args.domain, e.g. "sensor").
+    description: Current state and attributes of one entity (args.entity_id) or a filtered list (args.domain, e.g. "sensor"; args.state, e.g. "unavailable" - adds counts per device prefix).
     path: /api/states
   history:
     description: Timeline of one entity (args.entity_id) over the range.

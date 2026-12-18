@@ -129,6 +129,12 @@ queries:
   crit: 60
   promql: (time() - max by (name, instance) (last_over_time(container_last_seen{name!=""}[14d]))) / 60
   name: "{name}"
+# Home Assistant entities that are unavailable. Leave out groups that are offline
+# by design in all three rows (same regex in each; a test checks), e.g. a PC's
+# sensors (off whenever the PC is) or lab machines allowed to be off: otherwise
+# they swing the total by hundreds and hide what really dropped. The exporter has
+# no integration label: a group is the first word of the entity id
+# (sensor.tomorrow_io_temp -> tomorrow), usually the device or integration.
 - qid: ha_unavail
   category: Host
   label: HA unavailable entities
@@ -136,7 +142,26 @@ queries:
   dir: info
   warn: 0
   crit: 0
-  promql: count by (instance) (hass_entity_available == 0)
+  promql: count by (instance) (hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"} == 0)
+- qid: ha_unavail_group
+  category: Host
+  label: HA unavailable in
+  unit: ''
+  dir: info
+  warn: 0
+  crit: 0
+  promql: topk(8, count by (instance, group) (label_replace(hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"} == 0, "group", "$1", "entity", "[a-z_]+\\.([a-z0-9]+).*")))
+  name: "{group}"
+# Entities that were available 24 h ago and are not now: something dropped today.
+# Reads 0 (not absent) on a quiet day.
+- qid: ha_unavail_new
+  category: Host
+  label: HA newly unavailable (24h)
+  unit: ''
+  dir: high
+  warn: 5
+  crit: 25
+  promql: count by (instance) ((hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"} == 0) and on (entity) (hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"} offset 1d == 1)) or on (instance) (0 * count by (instance) (hass_entity_available))
 - qid: ha_recorder
   category: Host
   label: HA recorder writes
