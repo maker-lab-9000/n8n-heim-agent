@@ -162,3 +162,16 @@ test('entities not active in the inventory are left out of the daily container a
     }
   }
 });
+
+test('HA unavailable rows: total, per device group and dropped in 24h all leave out the same by-design groups', () => {
+  const q = (qid) => inv.queries.queries.find((x) => x.qid === qid);
+  for (const qid of ['ha_unavail_group', 'ha_unavail_new']) assert.ok(q(qid), `catalog has ${qid}`);
+  assert.equal(q('ha_unavail_group').name, '{group}');
+  assert.equal(q('ha_unavail_new').dir, 'high');
+  const excl = (qid) => (/entity!~"([^"]+)"/.exec(q(qid).promql) || [])[1];
+  assert.ok(excl('ha_unavail'), 'the total leaves out by-design groups');
+  for (const qid of ['ha_unavail_group', 'ha_unavail_new']) assert.ok(q(qid).promql.split(excl('ha_unavail')).length > 1, `${qid} uses the same exclusion`);
+  const re = new RegExp(`^(?:${excl('ha_unavail').replace(/\\\\/g, '\\')})$`);
+  for (const e of ['sensor.desktop_vcore', 'sensor.lab_w1_cpu', 'binary_sensor.lab']) assert.ok(re.test(e), e);
+  assert.ok(!re.test('sensor.tomorrow_io_temp'));
+});

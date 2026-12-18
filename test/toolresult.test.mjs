@@ -111,3 +111,29 @@ test('httpToResponse: HTTP node full responses to API payloads or errors', async
   assert.deepEqual(httpToResponse({ error: { message: 'connect ECONNREFUSED' } }), { error: 'connect ECONNREFUSED' });
   assert.deepEqual(httpToResponse({ data: '[{"a":1}]' }), [{ a: 1 }]);
 });
+
+test('home assistant states by state: "unavailable" lists those entities, counted by device prefix, most first', () => {
+  const plan = planToolCall(inv, { tool: 'home_assistant', function: 'states', args: { state: 'unavailable' } }, NOW);
+  assert.equal(plan.meta.state, 'unavailable');
+  const resp = { api: [
+    { entity_id: 'sensor.tomorrow_io_temp', state: 'unavailable', attributes: {} }, { entity_id: 'sensor.tomorrow_io_wind', state: 'unavailable', attributes: {} },
+    { entity_id: 'camera.camera_door', state: 'unavailable', attributes: {} }, { entity_id: 'sensor.cpu', state: '5', attributes: {} },
+    { entity_id: 'light.lamp', state: 'unknown', attributes: {} }] };
+  const d = JSON.parse(summarizeToolResult(inv, plan.meta, resp, { cloud: false }).text);
+  assert.deepEqual(d.states.map((s) => s.entity_id), ['sensor.tomorrow_io_temp', 'sensor.tomorrow_io_wind', 'camera.camera_door']);
+  assert.deepEqual(d.groups, [{ group: 'tomorrow', n: 2 }, { group: 'camera', n: 1 }]);
+});
+
+test('home assistant states by state: a long list keeps its groups whole and lists the 30 newest within the budget', () => {
+  const plan = planToolCall(inv, { tool: 'home_assistant', function: 'states', args: { state: 'unavailable' } }, NOW);
+  const api = Array.from({ length: 300 }, (_, i) => ({ entity_id: `sensor.dev${i % 7}_some_long_entity_name_${i}`, state: 'unavailable',
+    last_changed: new Date(Date.UTC(2026, 11, 1) + i * 60000).toISOString(), attributes: { friendly_name: `Some long friendly name ${i}` } }));
+  const out = summarizeToolResult(inv, plan.meta, { api }, { cloud: false });
+  const d = JSON.parse(out.text);
+  assert.equal(d.truncated, undefined, 'fits the budget');
+  assert.equal(d.groups.reduce((a, g) => a + g.n, 0), 300);
+  assert.equal(d.states.length, 30);
+  assert.equal(d.more, 270);
+  assert.equal(d.states[0].entity_id, 'sensor.dev5_some_long_entity_name_299', 'newest first');
+  assert.ok(out.text.indexOf('"groups":[') < out.text.indexOf('"states":['));
+});
