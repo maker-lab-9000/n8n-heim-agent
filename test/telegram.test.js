@@ -63,6 +63,22 @@ test('close and reopen: buttons and commands route to the database command', () 
   assert.deepEqual(cb('shw|INC-7|'), { type: 'show', ref: 'INC-7', callback_id: 'q' });
 });
 
+test('a bare incident number, as the tables show it, means that incident', () => {
+  const cfg = { chat_id: '1', allowed_user_ids: ['2'] };
+  const msg = (text) => t.routeUpdate(cfg, { update_id: 2, message: { message_id: 6, text, from: { id: 2 }, chat: { id: 1 } } }).action;
+  assert.deepEqual(msg('/close 0046'), { type: 'close', ref: 'INC-0046' });
+  assert.deepEqual(msg('/close 46'), { type: 'close', ref: 'INC-0046' });
+  assert.deepEqual(msg('/reopen 12'), { type: 'reopen', ref: 'INC-0012' });
+  assert.deepEqual(msg('/show 0050'), { type: 'show', ref: 'INC-0050' });
+  assert.deepEqual(msg('/resolve 7'), { type: 'resolve', ref: 'INC-0007' });
+  assert.deepEqual(msg('/mute 46 2h'), { type: 'mute', ref: 'INC-0046', duration: '2h' });
+  assert.deepEqual(msg('/unmute 46'), { type: 'unmute', ref: 'INC-0046' });
+  assert.deepEqual(msg('/investigate 46'), { type: 'investigate', ref: 'INC-0046', range: null });
+  assert.deepEqual(msg('/history 46'), { type: 'history', ref: 'INC-0046' });
+  assert.deepEqual(msg('/close 12345'), { type: 'close', ref: 'INC-12345' }, 'past 9999 the code is not cut');
+  assert.deepEqual(msg('/show web'), { type: 'show', ref: 'web' }, 'anything else is passed as typed');
+});
+
 test('More ••• and ‹ Back buttons route as more/back commands with the pressed message', () => {
   const cb = (data) => ({ update_id: 1, callback_query: { id: 'q', from: { id: 7 }, message: { message_id: 50, chat: { id: 100 } }, data } });
   const c = { chat_id: 100, allowed_user_ids: [7] };
