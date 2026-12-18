@@ -210,6 +210,9 @@ queries:
   warn: 0.8
   crit: 0.95
   promql: (rate(node_disk_io_time_seconds_total{job="proxmox-host-node-exporter",device=~"sd.+|nvme.+"}[5m]) * on(device) group_left(disk) homelab:disk_role:info) or rate(node_disk_io_time_seconds_total{job!="proxmox-host-node-exporter",device!~"dm-.*"}[5m]) or rate(node_disk_io_time_seconds_total{job="proxmox-host-node-exporter",device!~"dm-.*|sd.+|nvme.+"}[5m])
+# Byte rates use a window equal to the step (3h): each point is the average over
+# its whole slot. With [5m] sampled every 3 h, a large copy that took half an
+# hour can read as 0 B/s. A test keeps every B/s row on the step.
 - qid: disk_write
   category: Disk
   label: Disk write rate
@@ -217,7 +220,7 @@ queries:
   dir: high
   warn: 1000000000
   crit: 3000000000
-  promql: (rate(node_disk_written_bytes_total{job="proxmox-host-node-exporter",device=~"sd.+|nvme.+"}[5m]) * on(device) group_left(disk) homelab:disk_role:info) or rate(node_disk_written_bytes_total{job!="proxmox-host-node-exporter",device!~"dm-.*"}[5m]) or rate(node_disk_written_bytes_total{job="proxmox-host-node-exporter",device!~"dm-.*|sd.+|nvme.+"}[5m])
+  promql: (rate(node_disk_written_bytes_total{job="proxmox-host-node-exporter",device=~"sd.+|nvme.+"}[3h]) * on(device) group_left(disk) homelab:disk_role:info) or rate(node_disk_written_bytes_total{job!="proxmox-host-node-exporter",device!~"dm-.*"}[3h]) or rate(node_disk_written_bytes_total{job="proxmox-host-node-exporter",device!~"dm-.*|sd.+|nvme.+"}[3h])
 - qid: smart_status
   category: Disk Health
   label: SMART status
@@ -321,7 +324,7 @@ queries:
   dir: high
   warn: 100000000
   crit: 115000000
-  promql: rate(node_network_receive_bytes_total{device=~"nic0|enp.*|eno.*|eth.*"}[5m])
+  promql: rate(node_network_receive_bytes_total{device=~"nic0|enp.*|eno.*|eth.*"}[3h])
 - qid: net_tx
   category: Network
   label: TX rate
@@ -329,7 +332,7 @@ queries:
   dir: high
   warn: 100000000
   crit: 115000000
-  promql: rate(node_network_transmit_bytes_total{device=~"nic0|enp.*|eno.*|eth.*"}[5m])
+  promql: rate(node_network_transmit_bytes_total{device=~"nic0|enp.*|eno.*|eth.*"}[3h])
 - qid: net_err
   category: Network
   label: NIC errors+drops
@@ -409,7 +412,7 @@ queries:
   dir: info
   warn: 0
   crit: 0
-  promql: rate(pve_disk_written_bytes_total{id=~"(qemu|lxc)/.*"}[5m])
+  promql: rate(pve_disk_written_bytes_total{id=~"(qemu|lxc)/.*"}[3h])
 - qid: pve_vm_disk_read
   category: Proxmox
   label: VM disk read
@@ -417,7 +420,7 @@ queries:
   dir: info
   warn: 0
   crit: 0
-  promql: rate(pve_disk_read_bytes_total{id=~"(qemu|lxc)/.*"}[5m])
+  promql: rate(pve_disk_read_bytes_total{id=~"(qemu|lxc)/.*"}[3h])
 - qid: pve_vm_net_rx
   category: Proxmox
   label: VM net RX
@@ -425,7 +428,7 @@ queries:
   dir: info
   warn: 0
   crit: 0
-  promql: rate(pve_network_receive_bytes_total{id=~"(qemu|lxc)/.*"}[5m])
+  promql: rate(pve_network_receive_bytes_total{id=~"(qemu|lxc)/.*"}[3h])
 - qid: pve_vm_net_tx
   category: Proxmox
   label: VM net TX
@@ -433,7 +436,7 @@ queries:
   dir: info
   warn: 0
   crit: 0
-  promql: rate(pve_network_transmit_bytes_total{id=~"(qemu|lxc)/.*"}[5m])
+  promql: rate(pve_network_transmit_bytes_total{id=~"(qemu|lxc)/.*"}[3h])
 - qid: pve_pool_used
   category: Proxmox
   label: Pool used

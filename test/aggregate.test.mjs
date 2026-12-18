@@ -175,3 +175,15 @@ test('HA unavailable rows: total, per device group and dropped in 24h all leave 
   for (const e of ['sensor.desktop_vcore', 'sensor.lab_w1_cpu', 'binary_sensor.lab']) assert.ok(re.test(e), e);
   assert.ok(!re.test('sensor.tomorrow_io_temp'));
 });
+
+test('byte-rate rows average over the whole step, so a copy between two samples is not missed', () => {
+  // a large copy that took half an hour read as 0 B/s with rate(...[5m]) sampled every 3 h
+  const step = inv.queries.window.step;
+  const rows = inv.queries.queries.filter((q) => q.unit === 'B/s');
+  assert.ok(rows.length >= 7);
+  for (const q of rows) {
+    const windows = [...q.promql.matchAll(/\[([0-9]+[smhd])\]/g)].map((m) => m[1]);
+    assert.ok(windows.length, q.qid);
+    assert.deepEqual([...new Set(windows)], [step], `${q.qid} rates over ${step}`);
+  }
+});
