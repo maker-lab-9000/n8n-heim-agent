@@ -134,3 +134,31 @@ test('pick lowest: one row per host, the worst series named by the name template
   // without pick every series is a row; name falls back to the default naming
   assert.equal(agg([item(mq({ category: 'Host', name: '{monitor}' }), matrix(mon('a', 1), mon('b', 2)))]).payload.categories.Host.map((x) => x.name).join(), 'a,b');
 });
+
+test('container last seen: one row per container on its Docker host, minutes since cAdvisor saw it; stopped flags', () => {
+  const q = inv.queries.queries.find((x) => x.qid === 'container_last_seen');
+  assert.ok(q, 'the catalog has a container_last_seen row');
+  assert.equal(q.category, 'Host');
+  assert.equal(q.unit, 'min');
+  const CADV = { instance: '192.0.2.24:8081' };
+  const r = agg([item(q, matrix(flat(Object.assign({ name: 'wiki-web-1' }, CADV), 0.2), flat(Object.assign({ name: 'wiki-db' }, CADV), 90)))]).payload;
+  assert.deepEqual(r.categories.Host.map((x) => [x.host, x.name, x.flag]), [['worker-vm', 'wiki-web-1', 'ok'], ['worker-vm', 'wiki-db', 'crit']]);
+});
+
+test('entities not active in the inventory are left out of the daily container and Kuma rows', () => {
+  // PromQL regex from `label!~"..."` in a catalog query, anchored as Prometheus anchors it
+  const excluded = (qid, label) => {
+    const m = new RegExp(`${label}!~"((?:[^"\\\\]|\\\\.)*)"`).exec(inv.queries.queries.find((x) => x.qid === qid).promql);
+    assert.ok(m, `${qid} excludes by ${label}`);
+    return new RegExp(`^(?:${m[1].replace(/\\\\/g, '\\')})$`);
+  };
+  const off = Object.values(inv.entities).filter((e) => (e.lifecycle || 'active') !== 'active');
+  for (const e of off) {
+    const o = e.observability || {};
+    if (o.cadvisor_name) assert.ok(excluded('container_last_seen', 'name').test(o.cadvisor_name), `${e.id}: container ${o.cadvisor_name} excluded`);
+    for (const k of o.kuma || []) {
+      const ent = `sensor.${k.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}_uptime_1_day`;
+      assert.ok(excluded('ha_svc_uptime', 'entity').test(ent), `${e.id}: Kuma monitor ${k} (${ent}) excluded`);
+    }
+  }
+});
