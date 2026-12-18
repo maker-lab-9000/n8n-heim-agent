@@ -58,9 +58,30 @@ No linter is configured. Inspect syntax diagnostics, generated dashboard changes
 
 For authorized staging only, follow [Installation](docs/INSTALLATION.md). Check credential resolution with `make deploy`, run `make smoke` after activation, and verify Telegram, report access, model fallback and node compatibility.
 
+## Versioning
+
+Every change that reaches `main` follows [Semantic Versioning 2.0.0](https://semver.org): `MAJOR.MINOR.PATCH` in `package.json` (and `package-lock.json`).
+
+What counts as the public interface: the inventory YAML and its schemas, settings and their defaults, SQL migrations and functions, Telegram commands and buttons, workflow names and their order of deployment, the analyst JSON keys and report shape, and the `make` targets.
+
+| Bump | When | Commit type |
+|---|---|---|
+| MAJOR | An incompatible change: an operator must edit their inventory or settings, run a non-additive migration, or stop using a command, setting or workflow that was removed or renamed | `feat!:` / `fix!:` or a `BREAKING CHANGE:` footer |
+| MINOR | New backward-compatible behaviour: a feature, command, query row, tool function, setting with a default, or additive migration | `feat:` |
+| PATCH | A backward-compatible fix: a bug, a wrong query, prompt or knowledge wording that corrects behaviour, performance | `fix:`, `perf:`, `docs(prompt):` |
+| none | Docs, tests, refactoring or tooling that change no behaviour | `docs:`, `test:`, `refactor:`, `chore:` |
+
+Rules:
+- While the version is `0.x`, a breaking change bumps MINOR instead of MAJOR, and its commit and pull request say BREAKING with the operator action needed. `1.0.0` is a deliberate decision, not an automatic bump.
+- One bump per branch or pull request, at the highest level among its commits, in a final `chore: vX.Y.Z` commit. Reset lower parts: MINOR resets PATCH to 0, MAJOR resets both.
+- A branch stacked on an unmerged branch bumps from that branch's version.
+- After merging to `main`, tag the merge commit `vX.Y.Z`.
+- The private and public repositories keep their own version numbers.
+
 ## Definition of done
 
 - [ ] Source, tests, configuration and linked docs agree.
 - [ ] Both builds and relevant tests checked. State skipped or unavailable checks explicitly.
 - [ ] Review changes for credentials, personal data and generated files.
+- [ ] Version bumped as [Versioning](#versioning) says, or no bump needed.
 - [ ] Report behavioral changes, risks and validation results.
