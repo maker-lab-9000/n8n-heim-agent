@@ -41,20 +41,18 @@ HLA turns monitoring alerts into incidents, collects read-only evidence and send
 
 ## Validation
 
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make check`, both builds and `make test` on Node 22 and 24 for every pull request. Locally:
+
 ```sh
 npm ci
+make check          # syntax, whitespace, tracked files, secrets, version, dashboard
 make test
 make build INVENTORY_DIR=./inventory
 make build INVENTORY_DIR=./examples/minimal
-make dashboard
-git diff --check
 git status --short
-find lib scripts workflows test -type f \( -name '*.js' -o -name '*.mjs' \) -exec node --check {} \;
-git ls-files --cached --others --exclude-standard | grep -E '(^|/)(dist|node_modules|inventory\.local)/|(^|/)\.env($|\.)' | grep -v '^\.env\.example$'
-git grep -IlEi '(/Users/|/home/|BEGIN .*PRIVATE KEY|[0-9]{8,}:[A-Za-z0-9_-]{30,}|(token|password|api[_-]?key)[[:space:]]*[:=][[:space:]]*[^[:space:]]{16,})'
 ```
 
-No linter is configured. Inspect syntax diagnostics, generated dashboard changes, ignored paths and scan hits. Grep prints filenames only and returns 1 for no matches. Review new files, images, local links and staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data.
+No linter is configured. A `make check` failure names the check and the file. Review new files, images, local links and the staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data.
 
 For authorized staging only, follow [Installation](docs/INSTALLATION.md). Check credential resolution with `make deploy`, run `make smoke` after activation, and verify Telegram, report access, model fallback and node compatibility.
 

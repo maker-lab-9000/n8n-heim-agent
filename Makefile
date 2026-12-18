@@ -1,10 +1,11 @@
 # n8n homelab investigation agent. Run `make help`.
 SHELL := /bin/bash
 
-.PHONY: help install test test-db build deploy dashboard smoke clean
+.PHONY: help install check test test-db build deploy dashboard smoke clean
 
 help:
 	@echo "make install      npm ci"
+	@echo "make check        repository checks (syntax, whitespace, tracked files, secrets, version, dashboard)"
 	@echo "make test         unit tests, workflow simulations, inventory checks (no DB)"
 	@echo "make test-db      + SQL/dashboard tests on a throwaway Postgres (docker)"
 	@echo "make dashboard    regenerate grafana/agent-dashboard.json"
@@ -14,6 +15,9 @@ help:
 
 install:
 	npm ci
+
+check:
+	bash scripts/check-repo.sh
 
 test:
 	AGENT_DB_URL= node --test test/
