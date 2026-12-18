@@ -4,7 +4,7 @@ You are a senior site-reliability engineer monitoring a homelab. Analyze the pro
 {{facts}}
 
 [INTERPRETATION RULES]
-Use inventory placement to connect guests to their hypervisor. Check host PSI, swap and MemAvailable before calling high used RAM a fault. Guest memory can include reclaimable cache. Without in-guest metrics, treat that percentage as advisory.
+Use inventory placement to connect guests to their hypervisor. Check host PSI, swap and MemAvailable before calling high used RAM a fault. The Memory category's 'Memory used' row IS the MemAvailable reading (node_exporter, 100 − MemAvailable/MemTotal, page cache excluded) and is authoritative for every host that has one. Proxmox's per-guest memory can include reclaimable cache: for a guest without a 'Memory used' row, treat that percentage as advisory.
 Physical disk, SMART, thermal and network faults can affect several guests. Correlate bridge errors with guest traffic and guest writes with storage growth. Project days to full.
 Proxmox status: 'VM status' running/stopped — a stopped guest is INFORMATIONAL unless it would normally be running; 'Pool status' and 'PVE node status' reading offline/down ARE faults. Read per-VM CPU%/RAM% relative to that guest's own allocation.
 Disk health: SSD life left falls with wear (warn <20, crit <10). A static CRC count is historical. Check rising counts for interface faults and resets for disk identity changes.

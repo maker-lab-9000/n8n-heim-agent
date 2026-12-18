@@ -8,4 +8,5 @@ baseline:
   - {tool: prometheus, function: top_guests, target: hypervisor}
 hints:
   - Judge pressure by MemAvailable, swap growth, PSI and OOM kills - never by raw used % (page cache).
+  - The daily 'Memory used' row is 100 - MemAvailable% (cache excluded); only the Proxmox per-guest memory counts cache.
   - For gpu_gtt_high check concurrent inference and transcoding workloads.
