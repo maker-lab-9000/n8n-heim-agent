@@ -43,6 +43,35 @@ names:
   gpu_missing: igpu
   gpu_gtt_high: igpu
   lxc_service_down: "{name}"
+# Short incident titles (card heading); labels plus {host}. Without one: "<Category> issue · host".
+titles:
+  host_temp_max: CPU overheating
+  chip_temp: "{host} running hot"
+  drive_temp: "{disk|device} hot"
+  fs_used: "{mountpoint} filling"
+  inodes_used: "{mountpoint} out of inodes"
+  pve_pool_used: "{name} pool filling"
+  pve_vm_up: "{host} down"
+  pve_node_up: Hypervisor down
+  pve_pool_up: "{name} pool offline"
+  uptime_down: "{monitor|name} down"
+  serve_endpoint: "{endpoint} unreachable"
+  exporter_up: "{job} exporter down"
+  mem_used: "{host} memory full"
+  cpu_busy: "{host} CPU busy"
+  "container_*": "{name} container issue"
+  "smart_*": "{disk|device} disk health"
+# Unit of the rule's value on the incident card.
+units:
+  host_temp_max: °C
+  chip_temp: °C
+  drive_temp: °C
+  fs_used: '%'
+  inodes_used: '%'
+  pve_pool_used: '%'
+  mem_used: '%'
+  cpu_busy: '%'
+  swap_used: '%'
 host_overrides:
   "container_*": worker-vm
   n8n_net_spike: worker-vm

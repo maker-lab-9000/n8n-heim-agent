@@ -76,6 +76,15 @@ export default (inv) => {
     Object.assign(n.code('Report', 'code/20-investigate/report.js'), { position: [3720, -120] }),
     Object.assign(n.exec('Send report', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' } }), { position: [3960, -120] }),
     Object.assign(n.code('Next', 'code/20-investigate/next.js'), { position: [3720, 120] }),
+    // the incident card (lib/card.js) follows the investigation; a null card (not running, no stored card) sends nothing
+    Object.assign(n.pg('Card (start)', 'SELECT agent_incident_card($1::bigint) AS card;',
+      "[$('Start').first().json.r.status === 'running' && $('Start').first().json.r.incident ? $('Start').first().json.r.incident.id : 0]"), { position: [1200, -380] }),
+    Object.assign(n.code('Card edit (start)', 'code/20-investigate/card-edit.js'), { position: [1440, -380] }),
+    Object.assign(n.exec('Send card (start)', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' }, wait: false }), { position: [1680, -380] }),
+    Object.assign(n.pg('Card (done)', 'SELECT agent_incident_card($1::bigint) AS card;',
+      "[$('Start').first().json.r.incident ? $('Start').first().json.r.incident.id : 0]"), { position: [3720, -300] }),
+    Object.assign(n.code('Card edit (done)', 'code/20-investigate/card-edit.js'), { position: [3960, -300] }),
+    Object.assign(n.exec('Send card (done)', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' } }), { position: [4200, -300] }),
     Object.assign(n.exec('Start next', '20-investigate', { investigation_id: '={{ $json.investigation_id }}', incident_id: 0, trigger: 'queued', target: '', range: '', requested_by: 'queue', symptoms: '', chat_id: '' },
       { wait: false, types: { investigation_id: 'number', incident_id: 'number' } }), { position: [3960, 120] }),
     mPrimary,
@@ -87,7 +96,9 @@ export default (inv) => {
   const edges = [['When called', 'Config'], ['Config', 'Prepare'], ['Prepare', 'Start'], ['Start', 'Notice'], ['Notice', 'Send notice'],
     ['Start', 'Context'], ['Context', 'Baseline'], ['Baseline', 'Prompt'], ['Prompt', 'Investigator'], ['Investigator', 'Check answer'], ['Check answer', 'Answered?'],
     ['Answered?', 0, 'Finish'], ['Answered?', 1, 'Load evidence'], ['Load evidence', 'Writer prompt'], ['Writer prompt', 'Writer'], ['Writer', 'Finish'], ['Finish', 'Save'],
-    ['Save', 'Report'], ['Report', 'Send report'], ['Save', 'Next'], ['Next', 'Start next']];
+    ['Save', 'Report'], ['Report', 'Send report'], ['Save', 'Next'], ['Next', 'Start next'],
+    ['Start', 'Card (start)'], ['Card (start)', 'Card edit (start)'], ['Card edit (start)', 'Send card (start)'],
+    ['Save', 'Card (done)'], ['Card (done)', 'Card edit (done)'], ['Card edit (done)', 'Send card (done)']];
   const w = wf('HLA 20 Investigate: Incident',
     'Investigate an incident with the agent. Inputs: incident_id (number) or target (INC-code or inventory id), investigation_id (resume a queued one), trigger (automatic|telegram|form|deeper|queued), range, requested_by, symptoms, chat_id. Stateful: writes investigations/steps, sends Telegram.',
     nodes, edges, { executionTimeout: ((b.max_minutes || 10) + 5) * 60, callerPolicy: 'workflowsFromSameOwner' });

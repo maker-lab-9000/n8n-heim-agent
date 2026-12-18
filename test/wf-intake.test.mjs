@@ -26,15 +26,18 @@ test('alertmanager webhook -> incident manager -> one card with buttons', async 
   const nodes = { Config, 'When called': [{ json: { alerts, source: 'alertmanager' } }], 'Load state': [{ json: { state: { incidents: [], alerts: {}, mutes: [] } } }] };
   nodes.Decide = await runCode(c('Decide'), { nodes, input: nodes['Load state'] });
   assert.equal(nodes.Decide[0].json.ops.incidents_new.length, 1);
-  nodes['Plan notices'] = await runCode(c('Plan notices'), { nodes, input: [{ json: { result: { refs: { new1: { id: 12, code: 'INC-0012' } } } } }] });
+  nodes.Apply = [{ json: { result: { refs: { new1: { id: 12, code: 'INC-0012' } } } } }];
+  nodes['Plan notices'] = await runCode(c('Plan notices'), { nodes, input: nodes.Apply });
   const pn = nodes['Plan notices'][0].json;
-  assert.equal(pn.messages.length, 1);
-  assert.match(pn.messages[0].payload.text, /INC-0012/);
-  assert.equal(pn.messages[0].incident_id, 12);
-  const msgs = await runCode(c('Messages'), { nodes, input: nodes['Plan notices'] });
-  assert.equal(msgs[0].json.messages.length, 1);
-  const ids = await runCode(c('Card ids'), { nodes, input: [{ json: { results: [{ ok: true, kind: 'card', incident_id: 12, message_id: 555 }] } }] });
-  assert.deepEqual(ids[0].json.rows, [{ id: 12, mid: 555 }]);
+  assert.deepEqual([pn.card_ids, pn.notices.map((x) => x.type)], [[12], ['new']]);
+  assert.equal(nodes.Decide[0].json.ops.incidents_new[0].title, '/ filling');
+  // no generatorURL in this payload: no Prometheus lookup, straight to the card
+  assert.deepEqual(await runCode(c('Value targets'), { nodes, input: nodes['Plan notices'] }), [{ json: { skip: true } }]);
+  const card = { id: 12, code: 'INC-0012', title: '/ filling', severity: 'critical', status: 'open', hosts: ['web'], services: [], opened_at: '2026-12-07T09:00:00Z',
+    telegram_message_id: null, investigation: null, alerts: [{ fingerprint: alerts[0].fingerprint, name: 'sda1 /', severity: 'critical', status: 'firing', summary: 'web / 96% full' }] };
+  const msgs = await runCode(c('Cards'), { nodes, input: [{ json: { cards: { 12: card } } }] });
+  assert.deepEqual(msgs[0].json.messages.map((m) => [m.method, m.kind, m.incident_id]), [['sendMessage', 'card', 12]]);
+  assert.match(msgs[0].json.messages[0].payload.text, /INC-0012/);
   assert.deepEqual(await runCode(c('Investigations'), { nodes }), []);
 });
 
@@ -92,4 +95,15 @@ test('telegram send: a chunked message fails if an earlier chunk failed; chunks 
     { json: { statusCode: 200, data: '{"ok":true,"result":{"message_id":214}}' } }] }))[0].json;
   assert.deepEqual(out.results.map((r) => [r.ok, r.message_id, r.error]), [[false, 213, "chunk failed: Bad Request: can't parse entities"], [true, 214, null]]);
   assert.equal(out.failed, 1);
+});
+
+test('HLA 41: resolving through the dialog edits the incident card to Resolved', async () => {
+  const w = await load('41-feedback.mjs');
+  const card = { id: 3, code: 'INC-0003', title: 'Disk filling', severity: 'warning', status: 'resolved', hosts: ['web'], services: [], opened_at: '2026-12-07T09:00:00Z',
+    telegram_message_id: 44, alerts: [], investigation: null };
+  const nodes = { Config, Step: [{ json: { messages: [{ method: 'sendMessage', payload: { chat_id: 100, text: 'Saved.' } }], p: { save: { incident_id: 3 } } } }] };
+  const out = await runCode(node(w, 'Messages').parameters.jsCode, { nodes, input: [{ json: { card } }] });
+  assert.deepEqual(out[0].json.messages.map((m) => m.method), ['sendMessage', 'editMessageText']);
+  assert.match(out[0].json.messages[1].payload.text, /^✅ <b>Disk filling<\/b>/);
+  assert.deepEqual(w.connections.Save.main[0].map((c) => c.node), ['Card']);
 });

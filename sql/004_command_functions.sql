@@ -10,7 +10,7 @@ DECLARE
   n int;
   codes jsonb;
 BEGIN
-  IF t IN ('mute', 'unmute', 'dismiss', 'evidence', 'close', 'reopen', 'show') THEN
+  IF t IN ('mute', 'unmute', 'dismiss', 'evidence', 'close', 'reopen', 'show', 'more', 'back') THEN
     SELECT id, code INTO iid, icode FROM incidents WHERE code = upper(ref);
     IF iid IS NULL THEN RETURN jsonb_build_object('error', 'unknown incident ' || COALESCE(ref, '')); END IF;
   END IF;
@@ -51,20 +51,20 @@ BEGIN
       FROM alerts a WHERE a.incident_id = iid
     ON CONFLICT (fingerprint) DO UPDATE SET until = EXCLUDED.until, reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, created_at = now();
     GET DIAGNOSTICS n = ROW_COUNT;
-    RETURN jsonb_build_object('muted', n, 'code', icode);
+    RETURN jsonb_build_object('muted', n, 'code', icode, 'card', agent_incident_card(iid));
   WHEN 'unmute' THEN
     DELETE FROM mutes WHERE fingerprint IN (SELECT fingerprint FROM alerts WHERE incident_id = iid);
     GET DIAGNOSTICS n = ROW_COUNT;
-    RETURN jsonb_build_object('unmuted', n, 'code', icode);
+    RETURN jsonb_build_object('unmuted', n, 'code', icode, 'card', agent_incident_card(iid));
   WHEN 'dismiss' THEN
     UPDATE incidents SET status = 'dismissed', resolved_at = now(), updated_at = now() WHERE id = iid AND status NOT IN ('resolved', 'dismissed');
-    RETURN jsonb_build_object('code', icode);
+    RETURN jsonb_build_object('code', icode, 'card', agent_incident_card(iid));
   WHEN 'close' THEN
     -- resolved now, without the feedback dialog; alerts still firing stay attached (see lib/incidents.js)
     UPDATE incidents SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE id = iid AND status NOT IN ('resolved', 'dismissed');
     GET DIAGNOSTICS n = ROW_COUNT;
     RETURN jsonb_build_object('code', icode, 'closed', n, 'status', (SELECT status FROM incidents WHERE id = iid),
-      'firing', (SELECT count(*) FROM alerts WHERE incident_id = iid AND status = 'firing'));
+      'firing', (SELECT count(*) FROM alerts WHERE incident_id = iid AND status = 'firing'), 'card', agent_incident_card(iid));
   WHEN 'close_recovered' THEN
     -- every recovered incident, closed without the feedback dialog
     WITH c AS (UPDATE incidents SET status = 'resolved', resolved_at = now(), updated_at = now() WHERE status = 'recovered' RETURNING code)
@@ -76,8 +76,12 @@ BEGIN
         'alerts', COALESCE((SELECT jsonb_agg(jsonb_build_object('fingerprint', a.fingerprint, 'severity', a.severity, 'summary', a.summary,
                     'status', a.status, 'since', a.first_seen) ORDER BY a.status, a.first_seen) FROM alerts a WHERE a.incident_id = i.id), '[]'::jsonb),
         'investigation', (SELECT jsonb_build_object('status', v.status, 'root_cause', v.root_cause, 'confidence', v.confidence, 'model', v.model)
-                    FROM investigations v WHERE v.incident_id = i.id ORDER BY v.created_at DESC LIMIT 1))
+                    FROM investigations v WHERE v.incident_id = i.id ORDER BY v.created_at DESC LIMIT 1),
+        'card', agent_incident_card(iid))
       FROM incidents i WHERE i.id = iid);
+  WHEN 'more', 'back' THEN
+    -- the card's keyboard: the More ••• menu, or back to the buttons of its current state (sql/007 card data)
+    RETURN jsonb_build_object('type', t, 'code', icode, 'card', agent_incident_card(iid));
   WHEN 'reopen' THEN
     -- back to open while an alert still fires, else to recovered (so a Resolve can follow)
     UPDATE incidents SET
@@ -86,7 +90,7 @@ BEGIN
       resolved_at = NULL, updated_at = now()
     WHERE id = iid AND status IN ('resolved', 'dismissed');
     GET DIAGNOSTICS n = ROW_COUNT;
-    RETURN jsonb_build_object('code', icode, 'reopened', n, 'status', (SELECT status FROM incidents WHERE id = iid));
+    RETURN jsonb_build_object('code', icode, 'reopened', n, 'status', (SELECT status FROM incidents WHERE id = iid), 'card', agent_incident_card(iid));
   ELSE
     RETURN '{}'::jsonb;
   END CASE;

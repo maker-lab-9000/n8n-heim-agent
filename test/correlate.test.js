@@ -41,6 +41,34 @@ test('an existing incident with the same fingerprint always wins', () => {
 });
 
 test('prefers the most recent related incident', () => {
-  const d = correlate(inv, { host: 'db' }, [incident(1, ['app'], '2026-12-07T09:51:00Z'), incident(2, ['vm1'], '2026-12-07T09:59:00Z')], NOW);
+  const d = correlate(inv, { host: 'db' }, [incident(1, ['app'], '2026-12-07T09:51:00Z'), incident(2, ['app'], '2026-12-07T09:59:00Z')], NOW);
   assert.equal(d.incident_id, 2);
+});
+
+// Evidence scores (design section 6): join at 3 or more.
+test('a daily finding on a guest does not join a hypervisor incident (INC-0038)', () => {
+  const d = correlate(inv, { host: 'vm1', category: 'disk', source: 'daily', starts_at: NOW },
+    [incident(38, ['pve'], '2026-12-07T09:59:00Z', { category: 'temperature', source: 'daily' })], NOW);
+  assert.equal(d.action, 'open');
+});
+
+test('same entity and same category joins', () => {
+  const d = correlate(inv, { host: 'vm1', category: 'disk' }, [incident(5, ['vm1'], '2026-12-07T09:59:00Z', { category: 'disk' })], NOW);
+  assert.equal(d.action, 'join');
+  assert.match(d.reason, /same entity and category/);
+});
+
+test('same entity, other category joins only with matching timestamps', () => {
+  const inc = incident(5, ['vm1'], '2026-12-07T09:59:30Z', { category: 'cpu' });
+  const d = correlate(inv, { host: 'vm1', category: 'memory', starts_at: NOW }, [inc], NOW);
+  assert.equal(d.action, 'join');
+  assert.match(d.reason, /matching timestamps/);
+  const daily = correlate(inv, { host: 'vm1', category: 'memory', source: 'daily', starts_at: NOW }, [Object.assign({}, inc, { source: 'daily' })], NOW);
+  assert.equal(daily.action, 'open');
+});
+
+test('a failing dependency joins the incident of the service that needs it', () => {
+  const d = correlate(inv, { host: 'db', category: 'availability' }, [incident(9, ['app'], '2026-12-07T09:58:00Z', { category: 'availability' })], NOW);
+  assert.equal(d.action, 'join');
+  assert.match(d.reason, /confirmed dependency/);
 });

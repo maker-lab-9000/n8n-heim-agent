@@ -106,3 +106,42 @@ test('veth devices on docker hosts are dropped (series identity null)', () => {
   assert.equal(seriesIdentity(inv, { instance: '192.0.2.24:9100', device: 'veth12ab' }), null);
   assert.notEqual(seriesIdentity(inv, { instance: '192.0.2.2:9100', device: 'veth12ab' }), null);
 });
+
+// Short incident titles and value units per qid (qids.yaml titles:, units:).
+const { titleFor, unitFor } = require('../lib/fingerprint.js');
+const Q = { titles: { fs_used: '{mountpoint} filling', 'smart_*': '{disk|device} disk health', pve_vm_up: '{host} down' }, units: { fs_used: '%' } };
+
+test('titleFor renders the qid title template with the labels and host', () => {
+  assert.equal(titleFor(Q, 'fs_used', { mountpoint: '/var' }, 'web'), '/var filling');
+  assert.equal(titleFor(Q, 'smart_realloc', { disk: 'd1' }, 'h'), 'd1 disk health');
+  assert.equal(titleFor(Q, 'pve_vm_up', {}, 'worker-vm'), 'worker-vm down');
+  assert.equal(titleFor(Q, 'cpu_busy', {}, 'web'), '');
+});
+
+test('unitFor returns the qid unit or null', () => {
+  assert.equal(unitFor(Q, 'fs_used'), '%');
+  assert.equal(unitFor(Q, 'cpu_busy'), null);
+});
+
+test('qids schema accepts titles and units, rejects a non-string title', async () => {
+  const { default: Ajv } = await import('ajv/dist/2020.js');
+  const fs = await import('node:fs');
+  const v = new Ajv({ allErrors: true }).compile(JSON.parse(fs.readFileSync(path.join(root, 'schema/qids.schema.json'), 'utf8')));
+  assert.equal(v({ categories: {}, titles: { fs_used: 'x' }, units: { fs_used: '%' } }), true);
+  assert.equal(v({ categories: {}, titles: { fs_used: 3 } }), false);
+});
+
+test('the inventory titles every qid that pages someone (sample)', () => {
+  assert.equal(titleFor(inv.qids, 'host_temp_max', {}, 'pve-lab'), 'CPU overheating');
+  assert.equal(unitFor(inv.qids, 'host_temp_max'), '°C');
+});
+
+test('titleFor: the alert name fills {name}; an empty placeholder gives no title', () => {
+  const q = { titles: { uptime_down: '{name} down', pve_pool_used: '{name} pool filling' } };
+  assert.equal(titleFor(q, 'uptime_down', { monitor: 'Scraper' }, 'web', 'Scraper'), 'Scraper down');
+  assert.equal(titleFor(q, 'pve_pool_used', { id: 'storage/pve-lab/tank' }, 'pve-lab', ''), '');
+});
+
+test('the inventory titles a Kuma alert by its monitor', () => {
+  assert.equal(titleFor(inv.qids, 'uptime_down', { monitor: 'Docs' }, 'web', ''), 'Docs down');
+});

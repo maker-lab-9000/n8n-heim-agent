@@ -39,12 +39,12 @@ test('routeUpdate turns updates into actions', () => {
 });
 
 test('keyboards encode actions', () => {
-  const k = t.incidentKeyboard('INC-1');
+  const k = t.reopenKeyboard('INC-1');
   const acts = (kb) => kb.inline_keyboard.map((r) => r.map((b) => t.decodeCallback(b.callback_data).action));
-  assert.deepEqual(acts(k), [['inv', 'mute'], ['cls', 'dis']]);
+  assert.deepEqual(acts(k), [['rop']]);
   assert.deepEqual(acts(t.reportKeyboard('INC-1')), [['ev', 'deep'], ['res', 'cls']]);
   assert.deepEqual(t.incidentListKeyboard(Array.from({ length: 14 }, (_, i) => `INC-${i}`), 2).inline_keyboard.map((r) => r.length), [3, 3, 3, 3, 1]);
-  assert.deepEqual(t.decodeCallback(k.inline_keyboard[0][0].callback_data), { action: 'inv', ref: 'INC-1', arg: '' });
+  assert.deepEqual(t.decodeCallback(k.inline_keyboard[0][0].callback_data), { action: 'rop', ref: 'INC-1', arg: '' });
 });
 
 test('close and reopen: buttons and commands route to the database command', () => {
@@ -61,4 +61,12 @@ test('close and reopen: buttons and commands route to the database command', () 
   assert.deepEqual(msg('/history'), { type: 'history', ref: null }, 'bare /history lists every host, not the help');
   assert.deepEqual(msg('/history web'), { type: 'history', ref: 'web' });
   assert.deepEqual(cb('shw|INC-7|'), { type: 'show', ref: 'INC-7', callback_id: 'q' });
+});
+
+test('More ••• and ‹ Back buttons route as more/back commands with the pressed message', () => {
+  const cb = (data) => ({ update_id: 1, callback_query: { id: 'q', from: { id: 7 }, message: { message_id: 50, chat: { id: 100 } }, data } });
+  const c = { chat_id: 100, allowed_user_ids: [7] };
+  const m = t.routeUpdate(c, cb(t.encodeCallback('mor', 'INC-3')));
+  assert.deepEqual([m.action.type, m.action.ref, m.message_id], ['more', 'INC-3', 50]);
+  assert.equal(t.routeUpdate(c, cb(t.encodeCallback('bck', 'INC-3'))).action.type, 'back');
 });

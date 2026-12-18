@@ -96,7 +96,7 @@ Check the inventory name in the build output. The preview **reads the live API**
 make deploy APPLY=1
 ```
 
-This publishes sub-workflows and the error handler. Existing active triggers are republished too. For a fresh install, open **HLA 99 DB: Apply migrations** in n8n and run it manually. Confirm six migration rows through `006_report_pages`. Run HLA 99 again after adding migrations.
+This publishes sub-workflows and the error handler. Existing active triggers are republished too. For a fresh install, open **HLA 99 DB: Apply migrations** in n8n and run it manually. Confirm seven migration rows through `007_card_values`. Run HLA 99 again after adding migrations, right after the deploy: until `007_card_values` is applied, HLA 10 stops before sending cards.
 
 ```sh
 make deploy APPLY=1 ACTIVATE=1

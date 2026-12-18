@@ -46,6 +46,27 @@ test('trendAlerts: warning+ findings fire, info is ignored, vanished findings re
   assert.deepEqual([a.source, a.qid, a.severity, a.category], ['daily', 'trend', 'warning', 'other']);
 });
 
+test('trendAlerts carries the analyst title, value and unit', () => {
+  const out = t.trendAlerts(inv, [{ severity: 'warning', host: 'web', metric: 'Pool-a used', summary: 's', title: 'Pool-a filling', value: 81.8, unit: '%' }], [], NOW);
+  assert.deepEqual([out[0].title, out[0].value, out[0].unit, out[0].value_at], ['Pool-a filling', 81.8, '%', NOW]);
+});
+
+test('parseAnalysis keeps the short label/title fields, trimmed for the phone', () => {
+  const j = { overallHealth: 'warning', headline: 'h', findings: [{ summary: 's', title: 'A very long incident title that keeps going', value: 5 }],
+    rows: [{ host: 'h', finding: 'f', label: 'An extremely long row label text', value: '81.8%' }], changes: [{ metric: 'm', label: 'Pool', eta: '~9 days to full' }] };
+  const a = t.parseAnalysis(JSON.stringify(j)).analysis;
+  assert.equal(a.findings[0].title.length, 28);
+  assert.equal(a.rows[0].label.length, 22);
+  assert.deepEqual([a.rows[0].value, a.changes[0].label, a.changes[0].eta], ['81.8%', 'Pool', '~9 days to full']);
+});
+
+test('trendAlerts: the category comes from the report row the finding names', () => {
+  const payload = { categories: { CPU: [{ host: 'web', label: 'CPU busy', name: '' }], 'Disk Health': [{ host: 'web', label: 'Media errors', name: 'sda' }] } };
+  const out = t.trendAlerts(inv, [{ severity: 'warning', host: 'web', metric: 'CPU busy', summary: 's' }, { severity: 'warning', host: 'web', metric: 'Media errors sda', summary: 's' },
+    { severity: 'warning', host: 'web', metric: 'Something new', summary: 's' }], [], NOW, payload);
+  assert.deepEqual(out.map((a) => a.category), ['cpu', 'diskHealth', 'other']);
+});
+
 const row = (o) => Object.assign({ host: 'pve-lab', label: 'x', name: '', unit: '', current: 1, day3d: [1, 1, 1], flag: 'ok' }, o);
 
 test('analystStages: chain order, cloud models then local, stable node names', () => {
@@ -95,44 +116,90 @@ test('fmtValue: units read naturally', () => {
   assert.equal(t.fmtValue(null, '%'), '—');
 });
 
-test('renderTrends: header, category grid, warning+ findings only, changes, watch, incidents, footer: all phone-width tables', () => {
-  const payload = { generatedAt: '2026-12-10T21:00:00Z', windowDays: 3, counts: { crit: 0, warn: 1, naQueries: 0 },
-    categories: { Memory: [row({ host: 'worker-vm', label: 'Swap used', unit: '%', current: 25, flag: 'warn' })] } };
-  const a = { overallHealth: 'warning', headline: 'Disk <filling>', executiveSummary: 'long text not shown',
-    categories: { CPU: { status: 'ok', insight: 'pve-lab 10%' } },
-    findings: [{ severity: 'warning', host: 'web', metric: 'fs /', summary: 'disk 91%', recommendation: 'prune' }, { severity: 'info', host: 'web', summary: 'memory up a bit' }],
-    changes: [{ host: 'pve-lab', metric: 'Max sensor temp', from: 55, to: 62, unit: '°C', note: 'stress test' }], watchlist: ['temps'] };
-  const incidents = [{ total: 1, code: 'INC-0012', status: 'open', severity: 'warning', title: 'Swap used', hosts: ['worker-vm'] }];
-  const ms = t.renderTrends(inv, a, payload, { model: 'deepseek', duration_s: 42, chat_id: 5, incidents, page_url: 'http://n8n/webhook/hla-report?k=abc' });
-  const x = ms[0].payload.text;
+
+// The daily message (design section 4): count line, one Active findings table, short trends, green-only
+// system checks, open (not from this report) and recovered incidents, two URL buttons.
+const cells = (l) => l.replace(/[\u{1F300}-\u{1FAFF}]/gu, 'xx').length;
+const preOf = (x) => (x.match(/<pre>[\s\S]*?<\/pre>/g) || []).join('\n').replace(/<\/?pre>/g, '').split('\n').filter(Boolean);
+const DAILY = {
+  payload: { generatedAt: '2026-12-16T09:55:00Z', windowDays: 3, counts: { crit: 1, warn: 2 },
+    categories: { CPU: [row({ label: 'CPU busy', unit: '%', current: 30 })], Memory: [row({ label: 'Memory used', unit: '%', current: 40 })],
+      Temperature: [row({ label: 'Chip temp', name: 'k10temp', unit: '°C', current: 90.4, flag: 'crit' })], Disk: [row({ label: 'Pool used', name: 'Pool-a', unit: '%', current: 81.8, flag: 'warn' })] } },
+  a: { overallHealth: 'critical', headline: 'CPU hot', findings: [], categories: {},
+    rows: [{ host: 'pve-lab', component: 'k10temp', label: 'CPU temperature', value: '90.4°C', finding: 'x', severity: 'crit' },
+      { host: 'pve-lab', component: 'Pool-a', label: 'Pool-a', value: '81.8%', finding: 'x', severity: 'warn' },
+      { host: 'cache', component: 'root', label: 'Cache root', value: '60.7%', finding: 'x', severity: 'warn' },
+      { host: 'pve-lab', component: 'cpu', label: 'CPU', finding: 'ok', severity: 'ok' }],
+    changes: [{ host: 'pve-lab', metric: 'Pool-a', label: 'Pool-a', from: 75.7, to: 81.8, unit: '%', eta: '~9 days to full' },
+      { host: 'cache', metric: 'root', label: 'Cache root', from: 28, to: 61, unit: '%' },
+      { host: 'worker-vm', metric: 'scraper uptime', label: 'Scraper', from: 84, to: 0, unit: '%' }] },
+  incidents: [{ code: 'INC-0040', status: 'open', severity: 'critical', title: 'Docs down', hosts: ['worker-vm'], source: 'alertmanager' },
+    { code: 'INC-0038', status: 'open', severity: 'critical', title: 'CPU overheating', hosts: ['pve-lab'], source: 'daily' },
+    { code: 'INC-0034', status: 'recovered', severity: 'warning', title: 'Backup pool', hosts: ['pve-lab'], source: 'daily' }],
+};
+
+test('renderTrends: the compact daily message', () => {
+  const ms = t.renderTrends(inv, DAILY.a, DAILY.payload, { model: 'deepseek', duration_s: 42, chat_id: 5, incidents: DAILY.incidents, page_url: 'https://h.example/webhook/hla-report?k=abc' });
   assert.equal(ms.length, 1);
   assert.equal(ms[0].payload.chat_id, 5);
-  // no analyst overview and no colon in the headline: status = headline, issues = the worst rows; Date last
-  assert.match(x, /^🟠 <b>Homelab health<\/b>\n<pre>Health  warning\nStatus  Disk &lt;filling&gt;\nIssues  web fs \/: disk 91%\nDate    Thu 10 Dec 21:00<\/pre>\n📊 <a href="http:\/\/n8n\/webhook\/hla-report\?k=abc">Full report<\/a>/);
-  assert.equal(ms[0].payload.reply_markup, undefined, 'a button needs https: the link is in the text');
-  assert.doesNotMatch(x, /long text not shown|memory up a bit/);
-  // worst first, two columns; no insight prose (that is on the page)
-  assert.match(x, /<b>Categories<\/b>\n<pre>W Memory          · CPU\n- Disk            - Disk Health\n- Temperature     - Network\n- Proxmox         - Host<\/pre>/);
-  assert.doesNotMatch(x, /pve-lab 10%/);
-  assert.match(x, /<b>Watch<\/b>\n<pre>· temps<\/pre>/);
-  assert.match(x, /<b>Findings<\/b>\n<pre>S HOST    COMPONENT\nW web     fs \/\n  disk 91%<\/pre>/);
-  assert.match(x, /<pre>  HOST    METRIC\nI pve-lab Max sensor temp\n  55°C → 62°C · stress test<\/pre>/);
-  for (const l of x.match(/<pre>[\s\S]*?<\/pre>/g).join('\n').replace(/<\/?pre>/g, '').split('\n')) assert.ok(l.length <= 36, l);
-  assert.match(x, /<b>Open incidents \(1\)<\/b>\n<pre>S INCIDENT HOST    STATUS\nW INC-0012 worker… open\n  Swap used<\/pre>/);
-  assert.match(x, /<i>deepseek · 42 s · 0 crit · 1 warn<\/i> · <a href="https:\/\/[^"]+\/d\/homelab-agent">Grafana<\/a>$/);
-  const https = t.renderTrends(inv, Object.assign({}, a, { rows: [{ host: 'pve-lab', component: 'pool-a', finding: '28.4 → 33.4% (+5pt/3d), ~34 d to 100%', severity: 'warn' }, { host: 'pve-lab', component: 'cpu', finding: 'ok', severity: 'ok' }] }),
-    payload, { incidents: [], page_url: 'https://reports.example.com/webhook/hla-report?k=abc' })[0].payload;
-  assert.deepEqual(https.reply_markup, { inline_keyboard: [[{ text: '📊 Full report', url: 'https://reports.example.com/webhook/hla-report?k=abc' }]] });
-  assert.match(https.text, /<pre>S HOST    COMPONENT\nW pve-lab pool-a\n  28\.4 → 33\.4% \(\+5pt\/3d\), ~34 d to\n  100%<\/pre>/, 'rows win over findings; OK rows stay on the page');
-  const none = t.renderTrends(inv, a, payload, { incidents: [] }).at(0).payload.text;
-  assert.match(none, /<b>Open incidents<\/b>: none/);
-  const many = Array.from({ length: 6 }, (_, k) => ({ total: 6, code: `INC-00${k + 10}`, status: 'recovered', severity: 'critical',
-    title: 'Filesystem filling within 24h: / on 192.0.2.30:9100 (web)', hosts: ['web', 'pve-lab'] }));
-  const mt = t.renderTrends(inv, a, payload, { incidents: many, model: 'deepseek/deepseek-v4-flash' }).at(0).payload.text;
-  assert.match(mt, /<pre>S INCIDENT HOST    STATUS\nC INC-0010 web\+1   recovered\n  Filesystem filling within 24h: \/\n/, 'IP:port and (host) are dropped');
-  assert.equal(mt.match(/^C INC-/gm).length, 4);
-  assert.match(mt, /<\/pre>\n\+2 more: \/status\n<i>deepseek-v4-flash · /);
-  for (const l of mt.match(/<pre>[\s\S]*?<\/pre>/g).join('\n').replace(/<\/?pre>/g, '').split('\n')) assert.ok(l.length <= 36, l);
+  assert.equal(ms[0].payload.text, [
+    '🔴 <b>Homelab health</b>',
+    '<i>Wed 16 Dec · 09:55 UTC</i>',
+    '<b>1 critical · 2 warnings</b>',
+    '',
+    '<b>Active findings</b>',
+    '<pre>🔴 ' + 'CPU temperature'.padEnd(27) + '90.4°C',
+    '🟠 ' + 'Pool-a'.padEnd(28) + '81.8%',
+    '🟠 ' + 'Cache root'.padEnd(28) + '60.7%</pre>',
+    '',
+    '<b>Trends · 3 days</b>',
+    'Pool-a · ~9 days to full',
+    'Scraper · 84% → 0.0%',
+    '',
+    '<b>System checks</b>',
+    '🟢 CPU · Memory',
+    '',
+    '<b>Open</b>',
+    '🔴 INC-0040 · Docs down',
+    '',
+    '<b>Recovered</b>',
+    '✓ INC-0034 · Backup pool',
+  ].join('\n'));
+  assert.deepEqual(ms[0].payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['Full report ↗', 'Grafana ↗']);
+  for (const l of preOf(ms[0].payload.text)) assert.ok(cells(l) <= 36, l);
+});
+
+test('renderTrends: no C/W/I letters, each finding once, at most 8 findings and 4 trends', () => {
+  const rows = Array.from({ length: 10 }, (_, k) => ({ host: 'web', component: `c${k}`, label: `Thing ${k}`, value: `${k}%`, finding: 'x', severity: 'warn' }));
+  const changes = Array.from({ length: 6 }, (_, k) => ({ host: 'web', metric: `m${k}`, label: `Move ${k}`, from: 1, to: 9, unit: '%' }));
+  const x = t.renderTrends(inv, Object.assign({}, DAILY.a, { rows, changes }), DAILY.payload, {})[0].payload.text;
+  assert.equal((x.match(/🟠 Thing/g) || []).length, 8);
+  assert.equal((x.match(/^Move /gm) || []).length, 4);
+  assert.match(x, /<b>0 critical · 10 warnings<\/b>/);
+  assert.doesNotMatch(x, /^[CWI] /m);
+});
+
+test('renderTrends: thresholds only still lists flagged rows and system checks, and says no model answered', () => {
+  const payload = { generatedAt: '2026-12-16T09:55:00Z', windowDays: 3, counts: { warn: 1 },
+    categories: { Memory: [row({ host: 'worker-vm', label: 'Swap used', unit: '%', current: 25, flag: 'warn' })], CPU: [row({ label: 'CPU busy', unit: '%', current: 5 })] } };
+  const a = t.fallbackAnalysis(payload, 'no model');
+  const x = t.renderTrends(inv, a, payload, { model: 'none (thresholds only)' })[0].payload.text;
+  assert.match(x, /<b>Active findings<\/b>\n<pre>🟠 \S+ Swap used +25\.0%<\/pre>/);
+  assert.match(x, /<b>System checks<\/b>\n🟢 CPU/);
+  assert.match(x, /<i>Thresholds only: no model answered\.<\/i>/);
+});
+
+test('renderTrends: all clear, and buttons only for https URLs', () => {
+  const payload = { generatedAt: '2026-12-16T09:55:00Z', windowDays: 3, counts: {}, categories: { CPU: [row({ unit: '%', current: 5 })] } };
+  const quiet = JSON.parse(JSON.stringify(inv));
+  quiet.global.telegram.dashboard_url = 'http://grafana.lan';
+  const ms = t.renderTrends(quiet, { overallHealth: 'healthy', headline: 'fine', findings: [], rows: [], changes: [] }, payload, { page_url: 'https://h.example/r?k=1', incidents: [] });
+  const x = ms[0].payload.text;
+  assert.match(x, /^🟢 <b>Homelab health<\/b>\n<i>[^<]+<\/i>\n<b>All clear<\/b>/);
+  assert.doesNotMatch(x, /Active findings|<b>Open<\/b>|Recovered|Trends/);
+  assert.deepEqual(ms[0].payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['Full report ↗']);
+  const none = t.renderTrends(quiet, { overallHealth: 'healthy', headline: 'fine', findings: [] }, payload, { page_url: 'http://n8n/r?k=1' })[0].payload;
+  assert.equal(none.reply_markup, undefined);
 });
 
 test('fallbackAnalysis carries deterministic changes', () => {
@@ -145,32 +212,4 @@ test('parseAnalysis keeps changes and defaults them', () => {
   const base = { overallHealth: 'healthy', headline: 'h', findings: [] };
   assert.deepEqual(t.parseAnalysis(JSON.stringify(base)).analysis.changes, []);
   assert.equal(t.parseAnalysis(JSON.stringify(Object.assign({ changes: [{ metric: 'm' }, null] }, base))).analysis.changes.length, 1);
-});
-
-test('renderTrends header: analyst overview with one issue per line, extra fields at the bottom, Date last', () => {
-  const payload = { generatedAt: '2026-12-10T21:00:00Z', categories: {} };
-  const parsed = t.parseAnalysis(JSON.stringify({ overallHealth: 'critical', headline: 'HA degraded', findings: [], categories: {},
-    overview: { status: 'Home Assistant degraded', issues: ['service uptime 88% (99.9 → 88)', '536 unavailable entities, automations 23 → 15/h', ''],
-      fields: [{ name: 'Backup', value: 'last 02:10, ok' }, { name: 'Date', value: 'not allowed' }, { name: 'Pressure', value: 'none' }, { name: 'x' }] } }));
-  assert.ok(parsed.ok);
-  assert.deepEqual(parsed.analysis.overview.fields, [{ name: 'Backup', value: 'last 02:10, ok' }, { name: 'Pressur', value: 'none' }], 'reserved and empty fields dropped, names cut to 7');
-  const x = t.renderTrends(inv, parsed.analysis, payload, {})[0].payload.text;
-  const block = /^🔴 <b>Homelab health<\/b>\n<pre>([\s\S]*?)<\/pre>/.exec(x)[1].split('\n');
-  assert.deepEqual(block, [
-    'Health  critical',
-    'Status  Home Assistant degraded',
-    'Issues  service uptime 88% (99.9 →',
-    '        88)',
-    '        536 unavailable entities,',
-    '        automations 23 → 15/h',
-    'Backup  last 02:10, ok',
-    'Pressur none',
-    'Date    Thu 10 Dec 21:00',
-  ]);
-  for (const l of block) assert.ok(l.length <= 36, l);
-  // headline "status: issue, issue; issue" without an overview
-  const h = t.renderTrends(inv, { overallHealth: 'healthy', headline: 'All nominal: backups ok, DNS ok', findings: [] }, payload, {})[0].payload.text;
-  assert.match(h, /<pre>Health  healthy\nStatus  All nominal\nIssues  backups ok\n        DNS ok\nDate    /);
-  const none = t.renderTrends(inv, { overallHealth: 'healthy', headline: 'All metrics within thresholds', findings: [] }, payload, {})[0].payload.text;
-  assert.match(none, /Status  All metrics within\n        thresholds\nIssues  none\nDate    /);
 });
