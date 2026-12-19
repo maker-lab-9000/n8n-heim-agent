@@ -16,7 +16,9 @@ const OWNER = { email: 'ci@example.com', firstName: 'CI', lastName: 'Integration
 const WEBHOOK_AUTH = 'Bearer integration-test';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
-const check = (ok, what) => { console.log(`${ok ? '✔' : '✖'} ${what}`); if (!ok) failed++; };
+// in GitHub Actions a failure is also an annotation, readable on the run page without the log
+const annotate = (msg) => { if (process.env.GITHUB_ACTIONS) console.log(`::error title=make integration::${msg.replace(/\n/g, ' ')}`); };
+const check = (ok, what) => { console.log(`${ok ? '✔' : '✖'} ${what}`); if (!ok) { failed++; annotate(what); } };
 
 async function req(method, p, { body, cookie, key } = {}) {
   const headers = { 'content-type': 'application/json', accept: 'application/json' };
@@ -85,6 +87,7 @@ function run(script, args, key) {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args], { env, encoding: 'utf8' });
   process.stdout.write(r.stdout.split('\n').map((l) => (l ? `    ${l}` : l)).join('\n'));
   process.stderr.write(r.stderr);
+  if (r.status !== 0) annotate(`${script}: ${(r.stderr + r.stdout).split('\n').filter((l) => /✖|error/i.test(l)).slice(0, 5).join(' | ')}`);
   return r.status === 0;
 }
 
@@ -127,4 +130,4 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-main().catch((e) => { console.error('error:', e.message); process.exit(1); });
+main().catch((e) => { console.error('error:', e.message); annotate(e.message); process.exit(1); });
