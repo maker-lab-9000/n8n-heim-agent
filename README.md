@@ -1,5 +1,25 @@
 # n8n Homelab Agent (HLA)
 
+[![CI](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/ci.yml)
+[![Security](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/security.yml)
+[![CodeQL](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/maker-lab-9000/n8n-heim-agent)](https://github.com/maker-lab-9000/n8n-heim-agent/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/maker-lab-9000/n8n-heim-agent)](LICENSE)
+![Node.js ≥22](https://img.shields.io/badge/node-%E2%89%A522-43853D?logo=node.js&logoColor=white)
+![n8n 2.43.x](https://img.shields.io/badge/n8n-2.43.x-EA4B71?logo=n8n&logoColor=white)
+
+![n8n](https://img.shields.io/badge/n8n-5b5b5b?style=for-the-badge&logo=n8n)
+![Node.js](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)
+![Postgres](https://img.shields.io/badge/postgres-%23316192.svg?style=for-the-badge&logo=postgresql&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=for-the-badge&logo=Prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/grafana-%23F46800.svg?style=for-the-badge&logo=grafana&logoColor=white)
+![Proxmox](https://img.shields.io/badge/Proxmox-E57000?style=for-the-badge&logo=proxmox&logoColor=white)
+![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)
+![Home Assistant](https://img.shields.io/badge/home%20assistant-%2341BDF5.svg?style=for-the-badge&logo=home-assistant&logoColor=white)
+![Telegram](https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)
+![Claude](https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=claude&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white)
+
 A single problem can trigger alerts from several guests running on Proxmox. This n8n setup will use tools to analyze metrics and correlate findings, groups related alerts into incidents, runs read-only diagnostics and sends a Telegram RCA report for each finding.
 
 ## Costs
