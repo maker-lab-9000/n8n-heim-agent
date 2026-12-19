@@ -24,9 +24,18 @@ async function req(method, p, { body, cookie, key } = {}) {
   const headers = { 'content-type': 'application/json', accept: 'application/json' };
   if (cookie) headers.cookie = cookie;
   if (key) headers['X-N8N-API-KEY'] = key;
-  const r = await fetch(N8N + p, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  // a slow runner can drop a connection while n8n is still settling: retry network errors, not HTTP errors
+  let r;
+  for (let i = 1; ; i++) {
+    try { r = await fetch(N8N + p, { method, headers, body: body ? JSON.stringify(body) : undefined }); break; } catch (e) {
+      const why = `${method} ${p}: ${e.message}${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`;
+      if (i >= 5) throw new Error(why, { cause: e });
+      console.log(`  retry ${i}: ${why}`);
+      await sleep(2000);
+    }
+  }
   const text = await r.text();
-  if (!r.ok) throw new Error(`${method} ${p}: HTTP ${r.status} ${text.slice(0, 300)}`);
+  if (!r.ok) throw Object.assign(new Error(`${method} ${p}: HTTP ${r.status} ${text.slice(0, 300)}`), { status: r.status });
   return { json: text ? JSON.parse(text) : {}, headers: r.headers };
 }
 
@@ -40,7 +49,8 @@ async function ready() {
 
 /** Owner account, a session and an API key with every scope this n8n offers. */
 async function apiKey() {
-  await req('POST', '/rest/owner/setup', { body: OWNER });
+  // 400 when a retried setup finds the owner already made: the login below shows whether it is ours
+  await req('POST', '/rest/owner/setup', { body: OWNER }).catch((e) => { if (e.status !== 400) throw e; });
   const login = await req('POST', '/rest/login', { body: { emailOrLdapLoginId: OWNER.email, password: OWNER.password } });
   const cookie = (login.headers.getSetCookie() || []).map((c) => c.split(';')[0]).join('; ');
   const scopes = (await req('GET', '/rest/api-keys/scopes', { cookie })).json.data;
