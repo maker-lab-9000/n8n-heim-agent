@@ -134,3 +134,17 @@ jobs:
         env:
           AGENT_DB_URL: postgres://agent:t@localhost:5432/homelab_agent
         run: node --test --test-concurrency=1 "test/*.test.*js"
+
+  integration:
+    name: Integration (n8n 2.43 + PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # builds inventory/, deploys it twice to a throwaway n8n and runs the smoke test (scripts/integration.mjs)
+      - run: make integration
