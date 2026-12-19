@@ -122,7 +122,13 @@ async function main() {
   const ids = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'ids.json'), 'utf8'));
   const intake = Object.keys(ids).find((b) => b.startsWith('01-'));
   await req('POST', `/api/v1/workflows/${ids[intake]}/activate`, { key });
-  check(true, `published ${intake}`);
+  // n8n registers the webhook a moment after activation (seconds on a slow runner): 404 until then
+  let code = 404;
+  for (let i = 0; i < 60 && code === 404; i++) {
+    code = (await fetch(`${N8N}/webhook/hla-alertmanager`, { method: 'POST', body: '{}' }).catch(() => ({ status: 404 }))).status;
+    if (code === 404) await sleep(1000);
+  }
+  check(code !== 404, `published ${intake}, webhook registered (HTTP ${code} without auth)`);
 
   check(run('smoke.mjs', [], key), 'smoke test: webhook -> HLA 10, firing and resolved');
 
