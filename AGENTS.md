@@ -56,6 +56,11 @@ git status --short
 
 ESLint is configured in [eslint.config.mjs](eslint.config.mjs). A `make check` failure names the check and the file. Review new files, images, local links and the staged diff separately. Run `make test-db` with Docker for disposable PostgreSQL tests. Direct DB tests truncate data. `make integration` (Docker) builds `inventory/`, deploys it twice to a throwaway n8n 2.43 with PostgreSQL ([test/integration/compose.yaml](test/integration/compose.yaml)), runs `make smoke` against it and checks the database. It rewrites `dist/`, never reads `.env` and reaches no real host. Bump the n8n image there when the target version changes.
 
+What `make integration` does not cover, so check it on a staging n8n before a release that changes it:
+- the investigation path (HLA 20/30): the model providers, Prometheus, Loki and the other tools are not faked, so no investigation runs;
+- Telegram: the bot token is fake, so no card, reply or command is sent or received (the smoke alert's rule is disabled, so none is attempted);
+- the scheduled workflows (HLA 02, 04, 45, 47, 50, 51) and the forms (HLA 03): deployed and updated, never published or run.
+
 For authorized staging only, follow [Installation](docs/INSTALLATION.md). Check credential resolution with `make deploy`, run `make smoke` after activation, and verify Telegram, report access, model fallback and node compatibility.
 
 ## Versioning

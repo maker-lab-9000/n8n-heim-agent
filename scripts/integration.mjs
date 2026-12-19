@@ -3,6 +3,7 @@
 // database, create the credentials the workflows name, deploy twice (create, then update), publish the
 // Alertmanager webhook, run scripts/smoke.mjs, then check what HLA 10 wrote to the database.
 // Nothing here touches .env or a real n8n: N8N_URL and N8N_API_KEY are set for the child processes.
+// Not covered (see AGENTS.md, Validation): investigations and their tools, Telegram, schedules and forms.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
