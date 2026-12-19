@@ -32,7 +32,7 @@ test('prepare: incident code, inventory id, unknown target', async () => {
   ({ nodes } = await upToPrompt({ target: 'wiki' }));
   assert.deepEqual([nodes.Prepare[0].json.p.hosts, nodes.Prepare[0].json.p.services], [['worker-vm'], ['wiki']]);
   const r = await upToPrompt({ target: 'nope' }, [{ json: { r: { status: 'error' } } }]);
-  assert.match(r.notice[0].json.messages[0].payload.text, /Unknown target "nope"/);
+  assert.match(r.notice[0].json.messages[0].payload.text, /Unknown target &quot;nope&quot;/); // HTML message: shown as "nope"
   assert.equal(r.calls.length, 0);
 });
 

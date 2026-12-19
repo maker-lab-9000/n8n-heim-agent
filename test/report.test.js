@@ -91,3 +91,8 @@ test('evidenceIds collects [E#] tags from tool results; renderReport builds Tele
   assert.equal(ms[0].payload.reply_markup.inline_keyboard.flat().length, 4);
   assert.equal(ms[0].incident_id, 3);
 });
+
+test('escapeHtml escapes quotes, so a value cannot leave an href attribute (CodeQL)', () => {
+  assert.equal(r.escapeHtml(`a"b'c<d>&`), 'a&quot;b&#39;c&lt;d&gt;&amp;');
+  assert.equal(r.pageLink('https://x.test/?q="><b>'), '📊 <a href="https://x.test/?q=&quot;&gt;&lt;b&gt;">Full report</a>');
+});

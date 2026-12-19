@@ -30,6 +30,21 @@ test('isStateRule recognises up/pve_up/probe_success == 0', () => {
   assert.equal(isStateRule(ruleQuery(url('x > 90'))), false);
 });
 
+test('isStateRule sees state metrics inside aggregations and range functions', () => {
+  for (const e of ['max by (instance) (up{job="web"}) == 0', 'sum without(job)(probe_success) == 1', 'avg_over_time(up[5m]) == 0', 'min ( max(pve_up) ) == 0']) {
+    assert.equal(isStateRule(ruleQuery(url(e))), true, e);
+  }
+  for (const e of ['max by (instance) (uptime_seconds) == 0', 'rate(up_total[5m]) == 0', 'up > 0.5', 'node_up == 0']) {
+    assert.equal(isStateRule(ruleQuery(url(e))), false, e);
+  }
+});
+
+test('isStateRule answers fast on an expression built to stall the regex (CodeQL js/redos)', () => {
+  const t = Date.now();
+  assert.equal(isStateRule({ expr: `${'aby('.repeat(40)}! `, op: '==', threshold: 0 }), false);
+  assert.ok(Date.now() - t < 100, `took ${Date.now() - t} ms`);
+});
+
 test('seriesFor picks the series whose labels the alert carries', () => {
   const result = [{ metric: { instance: 'a', chip: 'k' }, value: [1, '90.4'] }, { metric: { instance: 'b' }, value: [1, '1'] }];
   assert.equal(seriesFor(result, { instance: 'a', chip: 'k', alertname: 'X' }), 90.4);
