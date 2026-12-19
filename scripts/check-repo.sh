@@ -22,8 +22,9 @@ hits=$(git ls-files | grep -E '(^|/)(dist|node_modules|inventory\.local)/|(^|/)\
 step 'No personal paths, private keys or tokens'
 # Lines with <INSERT_...> placeholders are documentation. AGENTS.md quotes this
 # pattern, and test/redact.test.js holds fake secrets on purpose to test redaction.
+# scripts/integration.mjs and test/integration/ hold the throwaway n8n's test credentials.
 hits=$(git grep -nIEi '(/Users/|/home/|BEGIN .*PRIVATE KEY|[0-9]{8,}:[A-Za-z0-9_-]{30,}|(token|password|api[_-]?key)[[:space:]]*[:=][[:space:]]*[^[:space:]]{16,})' \
-  -- . ':!AGENTS.md' ':!scripts/check-repo.sh' ':!test/redact.test.js' | grep -v '<INSERT_')
+  -- . ':!AGENTS.md' ':!scripts/check-repo.sh' ':!test/redact.test.js' ':!scripts/integration.mjs' ':!test/integration/' | grep -v '<INSERT_')
 [ -z "$hits" ] || bad "possible personal data or secret:
 $hits"
 
