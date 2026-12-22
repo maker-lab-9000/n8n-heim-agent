@@ -16,5 +16,6 @@ for (const s of rows) {
 const user = `The tool phase of the investigation of ${r.incident.code} has ended without a report (${why}). Tools are closed.\n` +
   'Write the final report now, in the required format, from ONLY the evidence below. Cite evidence ids. ' +
   'If the evidence does not explain the incident, say what it rules out and what is still unknown, and set confidence low.\n\n' +
+  (pr.previous ? `${pr.previous}\n\n` : '') +
   `<evidence>\n${lines.join('\n') || '(no evidence was collected)'}\n</evidence>`;
 return [{ json: { system: pr.system, user, agent_error: why, evidence: rows.length } }];

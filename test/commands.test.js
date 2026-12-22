@@ -206,3 +206,25 @@ test('/models: the choices with the default marked, the fallbacks and how to cho
   const one = Object.assign({}, i2, { global: Object.assign({}, i2.global, { models: Object.assign({}, i2.global.models, { investigator: { chain: ['claude'] } }) }) });
   assert.match(formatCommand(one, A('models'), {}, NOW)[0].payload.text, /@claude \(default\) · claude-sonnet-5-5\nNo fallback\nOnly one model is set up/);
 });
+
+const deepInv = Object.assign({}, inv, { global: Object.assign({}, inv.global, { models: { investigator: { choices: ['deepseek', 'mistral'], fallback: ['claude'] },
+  providers: { deepseek: { model: 'deepseek/deepseek-v4-flash-0731' }, mistral: { model: 'mistralai/mistral-5-flash' }, claude: { model: 'claude-sonnet-5-5' } } } }) });
+
+test('dig deeper: asks for the model, one button each, and names the report it builds on', () => {
+  const ms = formatCommand(deepInv, A('choose_deeper', { ref: 'INC-7', callback_id: 'q' }), { code: 'INC-7', previous: { model: 'mistralai/mistral-5-flash → claude-sonnet-5-5', confidence: 'medium' } }, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['answerCallbackQuery', 'sendMessage']);
+  const p = ms[1].payload;
+  assert.match(p.text, /<b>INC-7<\/b> · dig deeper[\s\S]*mistral-5-flash → claude-sonnet-5-5 · confidence medium[\s\S]*Which model/);
+  assert.deepEqual(p.reply_markup.inline_keyboard, [[{ text: 'deepseek-v4-flash-0731 (default)', callback_data: 'deep|INC-7|deepseek' }], [{ text: 'mistral-5-flash', callback_data: 'deep|INC-7|mistral' }]]);
+  assert.match(formatCommand(deepInv, A('choose_deeper', { ref: 'INC-7' }), { code: 'INC-7', previous: null }, NOW)[0].payload.text, /No earlier report/);
+  assert.doesNotMatch(formatCommand(deepInv, A('choose_deeper', { ref: 'INC-7' }), {}, NOW)[0].payload.text, /No earlier report/, 'a database without the function yet: no claim');
+  assert.match(formatCommand(deepInv, A('choose_deeper', { ref: 'INC-9' }), { error: 'unknown incident INC-9' }, NOW)[0].payload.text, /unknown incident/);
+});
+
+test('dig deeper: once a model is picked, the question turns into the answer without buttons', () => {
+  const ms = formatCommand(deepInv, A('ack', { callback_id: 'q', message_id: 5, picked: { ref: 'INC-7', model: 'mistral' } }), {}, NOW);
+  assert.deepEqual(ms.map((m) => m.method), ['answerCallbackQuery', 'editMessageText']);
+  assert.equal(ms[1].payload.message_id, 5);
+  assert.match(ms[1].payload.text, /<b>INC-7<\/b> · dig deeper with mistral-5-flash/);
+  assert.equal(ms[1].payload.reply_markup, undefined);
+});

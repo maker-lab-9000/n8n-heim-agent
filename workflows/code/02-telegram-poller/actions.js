@@ -1,13 +1,17 @@
 // One item per action, with its route: 0 db command, 1 investigate, 2 feedback, 3 export, 4 trends.
 // Button presses on routes 1/3/4 also get an ack (route 0) so Telegram stops the spinner.
+// Dig deeper asks for the model first when there is more than one (the answer comes back as the same button with a model).
+// @lib models
+const inv = $('Config').first().json.inventory;
 const ROUTE = { investigate: 1, investigate_deeper: 1, resolve: 2, feedback: 2, reply: 2, export: 3, trends: 4 };
 const out = [];
 for (const a of $('Route').first().json.actions) {
   const act = a.action || { type: 'ignore' };
   if (act.type === 'ignore') continue;
+  if (act.type === 'investigate_deeper' && !act.model && investigatorRoute(inv).choices.length > 1) act.type = 'choose_deeper';
   const base = { chat_id: a.chat_id, user_id: a.user_id != null ? String(a.user_id) : null, message_id: a.message_id };
   const route = ROUTE[act.type] ?? 0;
   out.push({ json: Object.assign({}, act, base, { route }) });
-  if (route !== 0 && route !== 2 && act.callback_id) out.push({ json: Object.assign({ type: 'ack', callback_id: act.callback_id }, base, { route: 0 }) });
+  if (route !== 0 && route !== 2 && act.callback_id) out.push({ json: Object.assign({ type: 'ack', callback_id: act.callback_id }, act.type === 'investigate_deeper' && act.model ? { picked: { ref: act.ref, model: act.model } } : {}, base, { route: 0 }) });
 }
 return out;

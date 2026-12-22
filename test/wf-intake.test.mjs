@@ -107,3 +107,20 @@ test('HLA 41: resolving through the dialog edits the incident card to Resolved',
   assert.match(out[0].json.messages[1].payload.text, /^✅ <b>Disk filling<\/b>/);
   assert.deepEqual(w.connections.Save.main[0].map((c) => c.node), ['Card']);
 });
+
+test('telegram poller: Dig deeper asks for the model when there is a choice, then runs with it', async () => {
+  const go = async (investigator, data) => {
+    const i2 = JSON.parse(JSON.stringify(inv)); i2.global.models.investigator = investigator;
+    const w = renderWorkflow(await loadSource(path.join(root, 'workflows/02-telegram-poller.mjs'), i2), i2, '02').workflow;
+    const nodes = { Config: [{ json: { inventory: i2 } }] };
+    const upd = { update_id: 1, callback_query: { id: 'cb', from: { id: 7 }, message: { message_id: 3, chat: { id: 100 } }, data } };
+    nodes.Route = await runCode(node(w, 'Route').parameters.jsCode, { nodes, input: [{ json: { statusCode: 200, data: JSON.stringify({ ok: true, result: [upd] }) } }] });
+    return (await runCode(node(w, 'Actions').parameters.jsCode, { nodes })).map((i) => i.json);
+  };
+  const two = { choices: ['deepseek', 'mistral'], fallback: ['claude'] };
+  assert.deepEqual((await go(two, 'deep|INC-0004|')).map((a) => [a.type, a.route, a.ref]), [['choose_deeper', 0, 'INC-0004']]);
+  const run = await go(two, 'deep|INC-0004|mistral');
+  assert.deepEqual(run.map((a) => [a.type, a.route, a.model]), [['investigate_deeper', 1, 'mistral'], ['ack', 0, undefined]]);
+  assert.deepEqual(run[1].picked, { ref: 'INC-0004', model: 'mistral' });
+  assert.deepEqual((await go({ choices: ['deepseek'] }, 'deep|INC-0004|')).map((a) => [a.type, a.route]), [['investigate_deeper', 1], ['ack', 0]], 'one model: starts at once');
+});

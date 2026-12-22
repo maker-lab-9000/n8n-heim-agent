@@ -193,8 +193,13 @@ test('agent wiring: fallback model on index 1, every tool on ai_tool, tool docs 
 });
 
 test('dig deeper: the previous report goes into the user message', async () => {
-  const start = [{ json: { r: Object.assign({}, startOk[0].json.r, { previous: { confidence: 'low', report_md: '## Root cause\nDNS flake' } }) } }];
-  const { prompt } = await upToPrompt({ incident_id: 4, trigger: 'deeper' }, start);
+  const start = [{ json: { r: Object.assign({}, startOk[0].json.r, { previous: { confidence: 'low', model: 'vendor/model-x', report_md: '## Root cause\nDNS flake' } }) } }];
+  const { prompt, nodes } = await upToPrompt({ incident_id: 4, trigger: 'deeper' }, start);
+  assert.match(prompt[0].json.user, /vendor\/model-x/);
+  // the agent gave no report: the Writer gets the previous one too
+  nodes.Investigator = [{ json: { error: 'Max iterations' } }];
+  const w = (await runCode(code('Writer prompt'), { nodes, input: [{ json: { seq: 1, tool: 'loki', function: 'logql', ok: true, result: '[E1] x' } }] }))[0].json.user;
+  assert.match(w, /<previous_report>[\s\S]*DNS flake[\s\S]*confirm or refute[\s\S]*<evidence>/);
   assert.match(prompt[0].json.user, /dig deeper[\s\S]*confidence low[\s\S]*DNS flake[\s\S]*confirm or refute/);
   const plain = await upToPrompt({ incident_id: 4, trigger: 'telegram' });
   assert.doesNotMatch(plain.prompt[0].json.user, /previous_report/);

@@ -10,7 +10,7 @@ DECLARE
   n int;
   codes jsonb;
 BEGIN
-  IF t IN ('mute', 'unmute', 'dismiss', 'evidence', 'close', 'reopen', 'show', 'more', 'back') THEN
+  IF t IN ('mute', 'unmute', 'dismiss', 'evidence', 'close', 'reopen', 'show', 'more', 'back', 'choose_deeper') THEN
     SELECT id, code INTO iid, icode FROM incidents WHERE code = upper(ref);
     IF iid IS NULL THEN RETURN jsonb_build_object('error', 'unknown incident ' || COALESCE(ref, '')); END IF;
   END IF;
@@ -79,6 +79,10 @@ BEGIN
                     FROM investigations v WHERE v.incident_id = i.id ORDER BY v.created_at DESC LIMIT 1),
         'card', agent_incident_card(iid))
       FROM incidents i WHERE i.id = iid);
+  WHEN 'choose_deeper' THEN
+    -- the report a deeper investigation would build on (same choice as agent_start_investigation)
+    RETURN jsonb_build_object('code', icode, 'previous', (SELECT jsonb_build_object('model', v.model, 'confidence', v.confidence)
+      FROM investigations v WHERE v.incident_id = iid AND v.status IN ('done', 'incomplete') ORDER BY (v.status = 'done') DESC, v.created_at DESC LIMIT 1));
   WHEN 'more', 'back' THEN
     -- the card's keyboard: the More ••• menu, or back to the buttons of its current state (sql/007 card data)
     RETURN jsonb_build_object('type', t, 'code', icode, 'card', agent_incident_card(iid));

@@ -51,6 +51,7 @@ The locally hosted qwen3-8b adds no API costs. Claude, the default fallback, is 
 - Keep one Telegram card per incident, edited in place, with the value behind each alert read from Prometheus.
 - Investigate on demand or by policy: an incident, a host, a service or a problem described in your own words. Start with a runbook, then let a model request bounded checks.
 - Pick the investigation model per request (`/investigate @mistral ...`), with a fallback when it fails.
+- Dig deeper into a report with the model of your choice. It gets the previous report and tests it with new evidence.
 - Report in clear sections: root cause, evidence, open points, ruled-out causes, findings, failed logins and next actions. Every claim cites its evidence.
 - List what data or tools the model was missing, so the next investigation can be more certain.
 - Review trends, resolve incidents with feedback and export incident history to XLSX, with links to the reports.
