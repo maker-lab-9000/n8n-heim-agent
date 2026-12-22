@@ -16,6 +16,7 @@ DECLARE
   inc_id bigint := NULLIF((p->>'incident_id')::bigint, 0);
   inv_id bigint := NULLIF((p->>'investigation_id')::bigint, 0);
   dup bigint;
+  dup_status text;
   running int;
   st text;
   inc incidents;
@@ -45,11 +46,17 @@ BEGIN
   END IF;
 
   IF inv_id IS NULL THEN
-    SELECT id INTO dup FROM investigations WHERE incident_id = inc_id AND status IN ('queued','running') LIMIT 1;
-    IF dup IS NOT NULL THEN
+    SELECT id, status INTO dup, dup_status FROM investigations WHERE incident_id = inc_id AND status IN ('queued','running')
+     ORDER BY status = 'running' DESC LIMIT 1;
+    -- queued with nothing running: the one ahead crashed or went stale and never handed the queue over; start it now
+    IF dup IS NOT NULL AND dup_status = 'queued'
+       AND (SELECT count(*) FROM investigations WHERE status = 'running') < COALESCE((p->>'max_concurrent')::int, 1) THEN
+      inv_id := dup;
+    ELSIF dup IS NOT NULL THEN
       RETURN jsonb_build_object('status', 'duplicate', 'investigation_id', dup, 'incident', agent_incident_json(inc_id));
+    ELSIF p->>'symptoms' IS NOT NULL THEN
+      UPDATE incidents SET symptoms = p->>'symptoms' WHERE id = inc_id AND symptoms IS NULL;
     END IF;
-    IF p->>'symptoms' IS NOT NULL THEN UPDATE incidents SET symptoms = p->>'symptoms' WHERE id = inc_id AND symptoms IS NULL; END IF;
   END IF;
 
   SELECT count(*) INTO running FROM investigations WHERE status = 'running';

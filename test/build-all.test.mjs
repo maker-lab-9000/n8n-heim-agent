@@ -11,7 +11,8 @@ const KNOWN = new Set(['n8n-nodes-base.code@2', 'n8n-nodes-base.postgres@2.6', '
   'n8n-nodes-base.executeWorkflowTrigger@1.2', 'n8n-nodes-base.scheduleTrigger@1.3', 'n8n-nodes-base.webhook@2.1', 'n8n-nodes-base.switch@3.3',
   'n8n-nodes-base.formTrigger@2.1', 'n8n-nodes-base.manualTrigger@1', 'n8n-nodes-base.errorTrigger@1', 'n8n-nodes-base.stickyNote@1',
   '@n8n/n8n-nodes-langchain.agent@3.1', '@n8n/n8n-nodes-langchain.toolWorkflow@2.2', '@n8n/n8n-nodes-langchain.lmChatAnthropic@1.5',
-  '@n8n/n8n-nodes-langchain.lmChatOpenAi@1.3', '@n8n/n8n-nodes-langchain.chainLlm@1.9', '@n8n/n8n-nodes-langchain.lmChatOpenRouter@1']);
+  '@n8n/n8n-nodes-langchain.lmChatOpenAi@1.3', '@n8n/n8n-nodes-langchain.chainLlm@1.9', '@n8n/n8n-nodes-langchain.lmChatOpenRouter@1',
+  '@n8n/n8n-nodes-langchain.modelSelector@1']); // modelSelector: seen in the n8nio/n8n:2.43.0 image, 2026-12-20
 // Not yet seen on the instance: checked at deploy (n8n rejects unknown versions).
 const UNVERIFIED = new Set(['@n8n/n8n-nodes-langchain.lmChatDeepSeek@1', 'n8n-nodes-base.convertToFile@1.1', 'n8n-nodes-base.respondToWebhook@1.1']);
 

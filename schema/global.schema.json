@@ -81,7 +81,7 @@
     "models": {
       "type": "object", "additionalProperties": false, "required": ["investigator", "daily_analyst"],
       "properties": {
-        "investigator": { "$ref": "#/$defs/route" },
+        "investigator": { "$ref": "#/$defs/investigatorRoute" },
         "daily_analyst": { "$ref": "#/$defs/route" },
         "cloud_allowed_default": { "type": "boolean" },
         "providers": {
@@ -90,7 +90,7 @@
             "type": "object", "additionalProperties": false, "required": ["model"],
             "properties": {
               "model": { "type": "string" },
-              "via": { "enum": ["native", "openrouter"], "description": "deepseek only: the DeepSeek API (native, default) or OpenRouter (credential of type OpenRouter, model like deepseek/deepseek-v4-flash-0731)" },
+              "via": { "enum": ["native", "openrouter"], "description": "the provider API (native, default; DeepSeek only) or OpenRouter for any model (the credentials.deepseek credential, of type OpenRouter; model like mistralai/mistral-5-flash)" },
               "cloud": { "type": "boolean" },
               "max_tokens": { "type": "integer" },
               "timeout_s": { "type": "integer" },
@@ -118,7 +118,8 @@
         "max_log_lines": { "type": "integer" },
         "max_series": { "type": "integer" },
         "max_result_chars": { "type": "integer" },
-        "max_concurrent_investigations": { "type": "integer" }
+        "max_concurrent_investigations": { "type": "integer" },
+        "investigations_warn_per_day": { "type": "integer", "minimum": 1, "default": 10, "description": "Telegram warning when this many investigations have run today and one more starts (all triggers; never blocks)" }
       }
     },
     "correlation": {
@@ -162,6 +163,19 @@
     "route": {
       "type": "object", "additionalProperties": false, "required": ["chain"],
       "properties": { "chain": { "type": "array", "items": { "type": "string" }, "minItems": 1 } }
+    },
+    "investigatorRoute": {
+      "description": "choices: the models one can ask for (Telegram @name; the first is the default), cloud only. fallback: the agent's fallback (first cloud entry) and the report writer's models (that one, then local). The old chain: [a, b...] means choices [a], fallback [b...].",
+      "oneOf": [
+        { "$ref": "#/$defs/route" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["choices"],
+          "properties": {
+            "choices": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 10, "uniqueItems": true },
+            "fallback": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+          }
+        }
+      ]
     }
   }
 }

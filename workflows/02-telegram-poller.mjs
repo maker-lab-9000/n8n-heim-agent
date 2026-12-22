@@ -25,7 +25,7 @@ export default (inv) => {
       Object.assign(n.exec('Reply', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' } }), { position: [2640, -240] }),
       Object.assign(n.exec('Investigate', '20-investigate', {
         incident_id: 0, investigation_id: 0, trigger: "={{ $json.type === 'investigate_deeper' ? 'deeper' : 'telegram' }}", target: '={{ $json.ref }}',
-        range: '={{ $json.range || "" }}', requested_by: '={{ $json.user_id }}', symptoms: '', chat_id: '={{ String($json.chat_id) }}',
+        range: '={{ $json.range || "" }}', requested_by: '={{ $json.user_id }}', symptoms: '={{ $json.prompt || "" }}', chat_id: '={{ String($json.chat_id) }}', model: '={{ $json.model || "" }}',
       }, { each: true, wait: false, types: { incident_id: 'number', investigation_id: 'number' } }), { position: [2160, -60] }),
       Object.assign(n.exec('Feedback', '41-feedback', { action: '={{ $json }}' }, { each: true, types: { action: 'object' } }), { position: [2160, 100] }),
       Object.assign(n.exec('Export', '46-export', { days: '={{ $json.days }}', chat_id: '={{ String($json.chat_id) }}' }, { each: true, wait: false, types: { days: 'number' } }), { position: [2160, 260] }),

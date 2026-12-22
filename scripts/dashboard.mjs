@@ -13,6 +13,10 @@ const table = (title, sql, gridPos, extra) => Object.assign({ id: ++id, type: 't
 const ts = (title, sql, gridPos, unit, stack) => ({ id: ++id, type: 'timeseries', title, datasource: DS, gridPos, targets: t(sql, 'time_series'),
   fieldConfig: { defaults: { unit: unit || 'none', custom: { drawStyle: 'bars', fillOpacity: 80, stacking: { mode: stack ? 'normal' : 'none' }, lineWidth: 1 } }, overrides: [] },
   options: { legend: { displayMode: 'list', placement: 'bottom' }, tooltip: { mode: 'multi' } } });
+// $trigger: the dashboard's trigger filter (multi, All = the raw value '__all', so it works with no investigations yet)
+const TRIGGER = "('__all' IN ($trigger) OR trigger IN ($trigger))";
+/** Rows tied to an investigation, filtered by its trigger; with All, rows without one (daily trends usage) stay. */
+const byInv = (col) => `('__all' IN ($trigger) OR ${col} IN (SELECT id FROM investigations WHERE trigger IN ($trigger)))`;
 const row = (title, y) => ({ id: ++id, type: 'row', title, collapsed: false, gridPos: { h: 1, w: 24, x: 0, y }, panels: [] });
 const red = (v) => [{ color: 'green', value: null }, { color: 'red', value: v }];
 
@@ -34,20 +38,28 @@ const panels = [
     FROM incident_report WHERE $__timeFilter(opened_at) ORDER BY opened_at DESC LIMIT 200`, { h: 10, w: 24, x: 0, y: 21 }),
   table('Noisiest alerts (false positives first)', `SELECT a.qid, a.host, count(DISTINCT a.incident_id) AS incidents, count(*) FILTER (WHERE f.false_positive) AS "false +", sum(a.times_seen) AS fired
     FROM alerts a LEFT JOIN feedback f ON f.incident_id = a.incident_id WHERE $__timeFilter(a.first_seen) GROUP BY 1, 2 ORDER BY 4 DESC, 3 DESC LIMIT 20`, { h: 8, w: 12, x: 0, y: 31 }),
-  table('Agent tooling feedback', "SELECT at, tool, suggestion FROM tooling_feedback WHERE $__timeFilter(at) ORDER BY at DESC LIMIT 50", { h: 8, w: 12, x: 12, y: 31 }),
+  table('Agent tooling feedback', `SELECT at, tool, suggestion FROM tooling_feedback WHERE $__timeFilter(at) AND ${byInv('investigation_id')} ORDER BY at DESC LIMIT 50`, { h: 8, w: 12, x: 12, y: 31 }),
   row('Agent', 39),
-  ts('Investigations per day by outcome', "SELECT $__timeGroupAlias(created_at, '1d'), COALESCE(confidence, status) AS metric, count(*) AS value FROM investigations WHERE $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1", { h: 8, w: 8, x: 0, y: 40 }, 'none', true),
-  ts('Model tokens per day', "SELECT $__timeGroupAlias(at, '1d'), COALESCE(model, provider) AS metric, sum(COALESCE(input_tokens,0) + COALESCE(output_tokens,0)) AS value FROM model_usage WHERE $__timeFilter(at) GROUP BY 1, 2 ORDER BY 1", { h: 8, w: 8, x: 8, y: 40 }, 'short', true),
-  ts('Tool calls per day', "SELECT $__timeGroupAlias(at, '1d'), tool || '.' || function AS metric, count(*) AS value FROM investigation_steps WHERE $__timeFilter(at) GROUP BY 1, 2 ORDER BY 1", { h: 8, w: 8, x: 16, y: 40 }, 'none', true),
-  row('Trends and observability', 48),
-  table('Trend report findings', "SELECT run_at, severity, host, metric, trend, summary, recommendation FROM findings WHERE $__timeFilter(run_at) ORDER BY run_at DESC, (severity = 'critical') DESC LIMIT 100", { h: 9, w: 14, x: 0, y: 49 }),
+  ts('Investigations per day by outcome', `SELECT $__timeGroupAlias(created_at, '1d'), COALESCE(confidence, status) AS metric, count(*) AS value FROM investigations WHERE $__timeFilter(created_at) AND ${TRIGGER} GROUP BY 1, 2 ORDER BY 1`, { h: 8, w: 8, x: 0, y: 40 }, 'none', true),
+  ts('Model tokens per day', `SELECT $__timeGroupAlias(at, '1d'), COALESCE(model, provider) AS metric, sum(COALESCE(input_tokens,0) + COALESCE(output_tokens,0)) AS value FROM model_usage WHERE $__timeFilter(at) AND ${byInv('investigation_id')} GROUP BY 1, 2 ORDER BY 1`, { h: 8, w: 8, x: 8, y: 40 }, 'short', true),
+  ts('Tool calls per day', `SELECT $__timeGroupAlias(at, '1d'), tool || '.' || function AS metric, count(*) AS value FROM investigation_steps WHERE $__timeFilter(at) AND ${byInv('investigation_id')} GROUP BY 1, 2 ORDER BY 1`, { h: 8, w: 8, x: 16, y: 40 }, 'none', true),
+  // budgets.investigations_warn_per_day (default 10): the agent warns in Telegram when a day passes it
+  Object.assign(ts('Investigations per day by trigger', `SELECT $__timeGroupAlias(created_at, '1d'), trigger AS metric, count(*) AS value FROM investigations WHERE $__timeFilter(created_at) AND ${TRIGGER} GROUP BY 1, 2 ORDER BY 1`, { h: 8, w: 24, x: 0, y: 48 }, 'none', true),
+    { fieldConfig: { defaults: { unit: 'none', custom: { drawStyle: 'bars', fillOpacity: 80, stacking: { mode: 'normal' }, lineWidth: 1, thresholdsStyle: { mode: 'line' } },
+      thresholds: { mode: 'absolute', steps: [{ color: 'green', value: null }, { color: 'red', value: 10 }] } }, overrides: [] } }),
+  row('Trends and observability', 56),
+  table('Trend report findings', "SELECT run_at, severity, host, metric, trend, summary, recommendation FROM findings WHERE $__timeFilter(run_at) ORDER BY run_at DESC, (severity = 'critical') DESC LIMIT 100", { h: 9, w: 14, x: 0, y: 57 }),
   table('Observability gaps (latest audit)', `SELECT DISTINCT ON (entity_id) entity_id AS entity, checked_at, metrics_ok AS metrics, logs_ok AS logs, kuma_ok AS kuma, detail::text AS detail
-    FROM audit_results ORDER BY entity_id, checked_at DESC`, { h: 9, w: 10, x: 14, y: 49 }),
+    FROM audit_results ORDER BY entity_id, checked_at DESC`, { h: 9, w: 10, x: 14, y: 57 }),
 ];
 
 const dash = {
   uid: 'homelab-agent', title: 'Homelab agent', tags: ['homelab', 'services'], timezone: 'browser', schemaVersion: 41, editable: true, graphTooltip: 1,
-  time: { from: 'now-30d', to: 'now' }, refresh: '5m', templating: { list: [] }, annotations: { list: [] },
+  time: { from: 'now-30d', to: 'now' }, refresh: '5m', templating: { list: [{
+    name: 'trigger', label: 'Investigation trigger', type: 'query', datasource: DS, refresh: 2, sort: 1,
+    query: 'SELECT DISTINCT trigger FROM investigations ORDER BY 1', definition: 'SELECT DISTINCT trigger FROM investigations ORDER BY 1',
+    multi: true, includeAll: true, allValue: "'__all'", current: { text: ['All'], value: ['$__all'] }, options: [],
+  }] }, annotations: { list: [] },
   links: [
     { asDropdown: false, icon: 'dashboard', includeVars: false, keepTime: true, tags: [], targetBlank: false, title: 'Home', tooltip: '', type: 'link', url: '/d/home' },
     { asDropdown: true, icon: 'external link', includeVars: false, keepTime: true, tags: ['homelab'], targetBlank: false, title: 'Dashboards', tooltip: '', type: 'dashboards', url: '' },

@@ -1,6 +1,6 @@
 // Agent report, or the Writer's (agent stopped without one), or a deterministic evidence report.
 // Validated against the evidence ids that exist.
-// @lib report, page
+// @lib report, page, models
 const inv = $('Config').first().json.inventory;
 const r = $('Start').first().json.r;
 const pr = $('Prompt').first().json;
@@ -12,9 +12,11 @@ try { rows = $('Load evidence').all().map((i) => i.json).filter((s) => s && s.se
 const steps = agent.intermediateSteps || [];
 const baseline = $('Baseline').all().map((it) => it.json);
 const known = evidenceIds(baseline.map((b) => b.result).concat(steps.map((s) => s.observation), rows.map((s) => `[E${s.seq}]`)));
-const providers = inv.global.models.providers || {};
-const chain = inv.global.models.investigator.chain;
-const chainName = chain.map((c) => (providers[c] || {}).model || c).join(' → ');
+// the models configured for this run: the chosen one and the agent fallback; the Writer's when it wrote
+const route = investigatorRoute(inv);
+let requested;
+try { requested = $('Model').first().json.model_requested; } catch (e) { requested = null; }
+const chainName = chainLabel(inv, [chosenModel(inv, requested), route.agentFallback]);
 const agentError = agent.error ? String(agent.error.message || agent.error).slice(0, 200) : null;
 let parsed;
 let model = chainName;
@@ -22,7 +24,7 @@ let nSteps = baseline.length + steps.length;
 if (agent.output && String(agent.output).trim()) parsed = parseReport(agent.output);
 else if (writer && writer.text && String(writer.text).trim()) {
   parsed = parseReport(writer.text);
-  model = `${chainName} (written without tools: ${agentError || 'the agent returned nothing'})`;
+  model = `${chainLabel(inv, route.writer)} (written without tools: ${agentError || 'the agent returned nothing'})`;
   nSteps = Math.max(nSteps, rows.length);
 } else {
   const why = [agentError, writer && writer.error ? String(writer.error.message || writer.error).slice(0, 200) : null].filter(Boolean).join('; ');

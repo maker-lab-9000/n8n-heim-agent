@@ -20,3 +20,17 @@ test('examples/minimal compiles with the generic parts inherited from inventory/
   assert.deepEqual(Object.keys(r.inventory.entities).sort(), ['docker-vm', 'pve', 'wiki']);
   assert.ok(r.inventory.tools.prometheus && r.inventory.prompts.investigator && r.inventory.queries.queries.length > 10);
 });
+
+test('schema: models.investigator takes choices and fallback, or the old chain; not both', async () => {
+  const { default: Ajv2020 } = await import('ajv/dist/2020.js');
+  const fs = await import('node:fs');
+  const YAML = (await import('yaml')).default;
+  const validate = new Ajv2020({ allErrors: true, strict: false }).compile(JSON.parse(fs.readFileSync(path.join(root, 'schema/global.schema.json'), 'utf8')));
+  const global = YAML.parse(fs.readFileSync(path.join(root, 'inventory/global.yaml'), 'utf8'));
+  const ok = (investigator) => validate({ ...global, models: { ...global.models, investigator } });
+  assert.equal(ok({ choices: ['deepseek', 'mistral'], fallback: ['claude', 'local'] }), true);
+  assert.equal(ok({ chain: ['deepseek', 'claude'] }), true);
+  assert.equal(ok({ chain: ['claude'], choices: ['claude'] }), false);
+  assert.equal(ok({ choices: [] }), false);
+  assert.equal(ok({ fallback: ['claude'] }), false);
+});

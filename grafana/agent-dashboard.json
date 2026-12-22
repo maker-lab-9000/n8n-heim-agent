@@ -15,7 +15,33 @@
   },
   "refresh": "5m",
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "trigger",
+        "label": "Investigation trigger",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "hla-postgres"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "query": "SELECT DISTINCT trigger FROM investigations ORDER BY 1",
+        "definition": "SELECT DISTINCT trigger FROM investigations ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "'__all'",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      }
+    ]
   },
   "annotations": {
     "list": []
@@ -669,7 +695,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT at, tool, suggestion FROM tooling_feedback WHERE $__timeFilter(at) ORDER BY at DESC LIMIT 50"
+          "rawSql": "SELECT at, tool, suggestion FROM tooling_feedback WHERE $__timeFilter(at) AND ('__all' IN ($trigger) OR investigation_id IN (SELECT id FROM investigations WHERE trigger IN ($trigger))) ORDER BY at DESC LIMIT 50"
         }
       ],
       "fieldConfig": {
@@ -718,7 +744,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(created_at, '1d'), COALESCE(confidence, status) AS metric, count(*) AS value FROM investigations WHERE $__timeFilter(created_at) GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1d'), COALESCE(confidence, status) AS metric, count(*) AS value FROM investigations WHERE $__timeFilter(created_at) AND ('__all' IN ($trigger) OR trigger IN ($trigger)) GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -769,7 +795,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(at, '1d'), COALESCE(model, provider) AS metric, sum(COALESCE(input_tokens,0) + COALESCE(output_tokens,0)) AS value FROM model_usage WHERE $__timeFilter(at) GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(at, '1d'), COALESCE(model, provider) AS metric, sum(COALESCE(input_tokens,0) + COALESCE(output_tokens,0)) AS value FROM model_usage WHERE $__timeFilter(at) AND ('__all' IN ($trigger) OR investigation_id IN (SELECT id FROM investigations WHERE trigger IN ($trigger))) GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -820,7 +846,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series",
-          "rawSql": "SELECT $__timeGroupAlias(at, '1d'), tool || '.' || function AS metric, count(*) AS value FROM investigation_steps WHERE $__timeFilter(at) GROUP BY 1, 2 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(at, '1d'), tool || '.' || function AS metric, count(*) AS value FROM investigation_steps WHERE $__timeFilter(at) AND ('__all' IN ($trigger) OR investigation_id IN (SELECT id FROM investigations WHERE trigger IN ($trigger))) GROUP BY 1, 2 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -849,6 +875,73 @@
     },
     {
       "id": 19,
+      "type": "timeseries",
+      "title": "Investigations per day by trigger",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "hla-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "hla-postgres"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '1d'), trigger AS metric, count(*) AS value FROM investigations WHERE $__timeFilter(created_at) AND ('__all' IN ($trigger) OR trigger IN ($trigger)) GROUP BY 1, 2 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal"
+            },
+            "lineWidth": 1,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 20,
       "type": "row",
       "title": "Trends and observability",
       "collapsed": false,
@@ -856,12 +949,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 56
       },
       "panels": []
     },
     {
-      "id": 20,
+      "id": 21,
       "type": "table",
       "title": "Trend report findings",
       "datasource": {
@@ -872,7 +965,7 @@
         "h": 9,
         "w": 14,
         "x": 0,
-        "y": 49
+        "y": 57
       },
       "targets": [
         {
@@ -897,7 +990,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 22,
       "type": "table",
       "title": "Observability gaps (latest audit)",
       "datasource": {
@@ -908,7 +1001,7 @@
         "h": 9,
         "w": 10,
         "x": 14,
-        "y": 49
+        "y": 57
       },
       "targets": [
         {

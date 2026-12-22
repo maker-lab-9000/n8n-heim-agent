@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { wf, n, cloudChain, MODEL_NODE } from '../scripts/wf.mjs';
+import { wf, n, nodeName } from '../scripts/wf.mjs';
+import models from '../lib/models.js';
 const require = createRequire(import.meta.url);
 const { toolDoc } = require('../lib/context.js');
 const { toolEnabled } = require('../lib/tools.js');
@@ -34,25 +35,46 @@ function tool(inv, name, x, y) {
   };
 }
 
+const WRITER_TIMEOUT_MS = 300000;
+
+// n8n Model Selector: rule i picks input i+1 when the requested model (stored by the Model node) is choice i;
+// none, or one no longer in the settings, means the first choice.
+function modelRouter(choices, position) {
+  const requested = `={{ ${JSON.stringify(choices)}.includes($('Model').first().json.model_requested) ? $('Model').first().json.model_requested : ${JSON.stringify(choices[0])} }}`;
+  return { name: 'Model router', type: '@n8n/n8n-nodes-langchain.modelSelector', typeVersion: 1, position,
+    parameters: { numberInputs: choices.length, rules: { rule: choices.map((c, i) => ({ modelIndex: i + 1,
+      conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict', version: 2 }, combinator: 'and',
+        conditions: [{ id: `model-${c}`, leftValue: requested, rightValue: c, operator: { type: 'string', operation: 'equals' } }] } })) } } };
+}
+
 export default (inv) => {
-  const prov = inv.global.models.providers;
   const b = inv.global.budgets || {};
-  const cloud = cloudChain(inv, 'investigator');
-  if (!cloud.length) throw new Error('models.investigator.chain needs claude or deepseek');
-  const [primary, fallback] = cloud;
-  const mPrimary = n[primary](prov[primary], [2000, 360]);
-  const mFallback = fallback ? n[fallback](prov[fallback], [2160, 360]) : null;
-  // the report writer (no tools) has its own model nodes, same chain
-  const wModels = cloud.map((c, i) => n[c](prov[c], [2900 + i * 160, 560], `${MODEL_NODE[c]} (writer)`));
+  const route = models.investigatorRoute(inv);
+  // the agent: the chosen model (Model router over the choices when there are several), then the fallback
+  const mChoices = route.choices.map((c, i) => n.model(inv, c, [1840 + i * 160, route.choices.length > 1 ? 520 : 360]));
+  const router = route.choices.length > 1 ? modelRouter(route.choices, [2000, 360]) : null;
+  const mPrimary = router || mChoices[0];
+  const mFallback = route.agentFallback ? n.model(inv, route.agentFallback, [2160, 360]) : null;
+  // the report writer (no tools) has its own model nodes: the cloud fallback, then local
+  const wModels = route.writer.map((c, i) => n.model(inv, c, [2900 + i * 160, 560], `${nodeName(c)} (writer)`));
+  // the workflow stops at max_minutes + 5: a slow local answer must not outlast it and lose the evidence report
+  for (const m of wModels) if (m.parameters.options.timeout) m.parameters.options.timeout = Math.min(m.parameters.options.timeout, WRITER_TIMEOUT_MS);
   const toolNames = Object.keys(inv.tools).filter((t) => toolEnabled(inv, t));
   const nodes = [
-    n.trigger({ incident_id: 'number', investigation_id: 'number', trigger: 'string', target: 'string', range: 'string', requested_by: 'string', symptoms: 'string', chat_id: 'string' }),
+    n.trigger({ incident_id: 'number', investigation_id: 'number', trigger: 'string', target: 'string', range: 'string', requested_by: 'string', symptoms: 'string', chat_id: 'string', model: 'string' }),
     n.config(),
     n.code('Prepare', 'code/20-investigate/prepare.js'),
     n.pg('Start', START_PARAMS, "[JSON.stringify($json.error ? { noop: true } : $json.p)]"),
-    Object.assign(n.code('Notice', 'code/20-investigate/notice.js'), { position: [960, -200] }),
-    Object.assign(n.exec('Send notice', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' }, wait: false }), { position: [1200, -200] }),
-    Object.assign(n.code('Context', 'code/20-investigate/context.js'), { position: [960, 0] }),
+    // investigations created today (environment timezone), for the daily warning in Notice
+    Object.assign(n.pg('Today', "SELECT count(*)::int AS today FROM investigations WHERE created_at >= (date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1);",
+      "[$('Config').first().json.inventory.global.environment.timezone]"), { position: [960, -200] }),
+    Object.assign(n.code('Notice', 'code/20-investigate/notice.js'), { position: [1200, -200] }),
+    Object.assign(n.exec('Send notice', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' }, wait: false }), { position: [1440, -200] }),
+    // the model asked for, kept with the investigation (a queued one resumes on it); only for a running or queued start
+    Object.assign(n.pg('Model', "UPDATE investigations SET model_requested = COALESCE(model_requested, NULLIF($2, '')) WHERE id = $1 RETURNING model_requested;",
+      "[['running', 'queued'].includes($('Start').first().json.r.status) ? $('Start').first().json.r.investigation_id : 0, $('Prepare').first().json.model]",
+      { alwaysOutputData: true }), { position: [960, 160] }),
+    Object.assign(n.code('Context', 'code/20-investigate/context.js'), { position: [1200, 160] }),
     Object.assign(n.exec('Baseline', '30-tool-run', {
       tool: '={{ $json.tool }}', function: '={{ $json.function }}', target: '={{ $json.target }}', range: '={{ $json.range }}',
       query: '', at: '', args: '', investigation_id: '={{ $json.investigation_id }}', cloud: true, phase: 'baseline',
@@ -85,24 +107,26 @@ export default (inv) => {
       "[$('Start').first().json.r.incident ? $('Start').first().json.r.incident.id : 0]"), { position: [3720, -300] }),
     Object.assign(n.code('Card edit (done)', 'code/20-investigate/card-edit.js'), { position: [3960, -300] }),
     Object.assign(n.exec('Send card (done)', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' } }), { position: [4200, -300] }),
-    Object.assign(n.exec('Start next', '20-investigate', { investigation_id: '={{ $json.investigation_id }}', incident_id: 0, trigger: 'queued', target: '', range: '', requested_by: 'queue', symptoms: '', chat_id: '' },
+    Object.assign(n.exec('Start next', '20-investigate', { investigation_id: '={{ $json.investigation_id }}', incident_id: 0, trigger: 'queued', target: '', range: '', requested_by: 'queue', symptoms: '', chat_id: '', model: '' },
       { wait: false, types: { investigation_id: 'number', incident_id: 'number' } }), { position: [3960, 120] }),
-    mPrimary,
+    ...mChoices,
+    ...(router ? [router] : []),
     ...(mFallback ? [mFallback] : []),
     ...wModels,
     ...toolNames.map((t, i) => tool(inv, t, 1700 + i * 160, 560)),
-    n.note('Note', '## Investigation\nStart: dedupe/queue/stale cleanup (agent_start_investigation). Baseline = runbook calls (no LLM).\nAgent tools all call HLA 30; their descriptions come from inventory/tools/*.yaml.\nModels: inventory global.yaml models.investigator.chain (primary + fallback). No report from the agent (step limit, API error) = Writer drafts one from all evidence, no tools; nothing from the Writer either = deterministic evidence report.', [0, -260]),
+    n.note('Note', '## Investigation\nStart: dedupe/queue/stale cleanup (agent_start_investigation). Baseline = runbook calls (no LLM).\nAgent tools all call HLA 30; their descriptions come from inventory/tools/*.yaml.\nModels: inventory global.yaml models.investigator: Model router = the choice asked for (Telegram @name; else the first), agent fallback = the first cloud fallback; the Writer = that fallback, then local. No report from the agent (step limit, API error) = Writer drafts one from all evidence, no tools; nothing from the Writer either = deterministic evidence report.', [0, -260]),
   ];
-  const edges = [['When called', 'Config'], ['Config', 'Prepare'], ['Prepare', 'Start'], ['Start', 'Notice'], ['Notice', 'Send notice'],
-    ['Start', 'Context'], ['Context', 'Baseline'], ['Baseline', 'Prompt'], ['Prompt', 'Investigator'], ['Investigator', 'Check answer'], ['Check answer', 'Answered?'],
+  const edges = [['When called', 'Config'], ['Config', 'Prepare'], ['Prepare', 'Start'], ['Start', 'Today'], ['Today', 'Notice'], ['Notice', 'Send notice'],
+    ['Start', 'Model'], ['Model', 'Context'], ['Context', 'Baseline'], ['Baseline', 'Prompt'], ['Prompt', 'Investigator'], ['Investigator', 'Check answer'], ['Check answer', 'Answered?'],
     ['Answered?', 0, 'Finish'], ['Answered?', 1, 'Load evidence'], ['Load evidence', 'Writer prompt'], ['Writer prompt', 'Writer'], ['Writer', 'Finish'], ['Finish', 'Save'],
     ['Save', 'Report'], ['Report', 'Send report'], ['Save', 'Next'], ['Next', 'Start next'],
     ['Start', 'Card (start)'], ['Card (start)', 'Card edit (start)'], ['Card edit (start)', 'Send card (start)'],
     ['Save', 'Card (done)'], ['Card (done)', 'Card edit (done)'], ['Card edit (done)', 'Send card (done)']];
   const w = wf('HLA 20 Investigate: Incident',
-    'Investigate an incident with the agent. Inputs: incident_id (number) or target (INC-code or inventory id), investigation_id (resume a queued one), trigger (automatic|telegram|form|deeper|queued), range, requested_by, symptoms, chat_id. Stateful: writes investigations/steps, sends Telegram.',
+    'Investigate an incident with the agent. Inputs: incident_id (number) or target (INC-code or inventory id), investigation_id (resume a queued one), trigger (automatic|telegram|form|deeper|queued), range, requested_by, symptoms, chat_id, model (a models.investigator choice; empty = the first). Stateful: writes investigations/steps, sends Telegram.',
     nodes, edges, { executionTimeout: ((b.max_minutes || 10) + 5) * 60, callerPolicy: 'workflowsFromSameOwner' });
   w.connections[mPrimary.name] = { ai_languageModel: [[{ node: 'Investigator', type: 'ai_languageModel', index: 0 }]] };
+  if (router) mChoices.forEach((m, i) => { w.connections[m.name] = { ai_languageModel: [[{ node: router.name, type: 'ai_languageModel', index: i }]] }; });
   if (mFallback) w.connections[mFallback.name] = { ai_languageModel: [[{ node: 'Investigator', type: 'ai_languageModel', index: 1 }]] };
   wModels.forEach((m, i) => { w.connections[m.name] = { ai_languageModel: [[{ node: 'Writer', type: 'ai_languageModel', index: i }]] }; });
   for (const t of toolNames) w.connections[t] = { ai_tool: [[{ node: 'Investigator', type: 'ai_tool', index: 0 }]] };

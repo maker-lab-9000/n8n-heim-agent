@@ -51,10 +51,15 @@ telegram:
   token_env: HLA_TELEGRAM_BOT_TOKEN
   dashboard_url: https://grafana.example.com/d/homelab-agent
 models:
+  # choices: /investigate @deepseek or @mistral (the first is the default; /models lists them).
+  # fallback: the agent falls back to the first cloud entry; the report writer uses it, then local (no tools).
   investigator:
-    chain:
+    choices:
       - deepseek
+      - mistral
+    fallback:
       - claude
+      - local
   daily_analyst:
     chain:
       - deepseek
@@ -77,8 +82,16 @@ models:
       cloud: true
       max_tokens: 32000
       timeout_s: 300
-      price_in: 0.15
-      price_out: 0.25
+      price_in: 0.06            # OpenRouter, per million tokens (2026-12-20)
+      price_out: 0.18
+    mistral:
+      model: mistralai/mistral-5-flash
+      via: openrouter           # the same OpenRouter credential as deepseek
+      cloud: true
+      max_tokens: 32000
+      timeout_s: 300
+      price_in: 0.084
+      price_out: 0.24
     local:
       model: qwen3-8b
       cloud: false
@@ -98,6 +111,8 @@ budgets:
   max_series: 50
   max_result_chars: 6000
   max_concurrent_investigations: 1
+  investigations_warn_per_day: 10   # one Telegram warning when the 11th of a day starts
+
 correlation:
   window_minutes: 10
 context:

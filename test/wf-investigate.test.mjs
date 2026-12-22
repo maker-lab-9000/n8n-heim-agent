@@ -14,12 +14,14 @@ const incident = { id: 4, code: 'INC-0004', title: 'wiki gone', category: 'avail
   alerts: [{ fingerprint: 'worker-vm|container_gone|wiki-web-1', severity: 'critical', summary: 'wiki gone', starts_at: '2026-12-07T09:00:00Z' }] };
 const startOk = [{ json: { r: { status: 'running', investigation_id: 9, incident, history: [{ code: 'INC-0001', title: 'wiki db', opened_at: '2026-11-01T00:00:00Z', status: 'resolved', actual_root_cause: 'disk full', resolution: 'pruned' }] } } }];
 
-async function upToPrompt(trigger, start = startOk) {
-  const nodes = { 'When called': [{ json: trigger }], Config };
+async function upToPrompt(trigger, start = startOk, today = 1, cfg = Config, model) {
+  const nodes = { 'When called': [{ json: trigger }], Config: cfg };
   nodes.Prepare = await runCode(code('Prepare'), { nodes });
   nodes.Start = start;
-  const notice = await runCode(code('Notice'), { nodes, input: start });
-  const calls = await runCode(code('Context'), { nodes, input: start });
+  nodes.Today = [{ json: { today } }];
+  const notice = await runCode(code('Notice'), { nodes, input: nodes.Today });
+  nodes.Model = [{ json: { model_requested: model === undefined ? (nodes.Prepare[0].json.model || null) : model } }];
+  const calls = await runCode(code('Context'), { nodes, input: nodes.Model });
   nodes.Baseline = calls.map((c, i) => ({ json: { ok: true, evidence_id: `E${i + 1}`, result: `[E${i + 1}] {"tool":"${c.json.tool}"}` } }));
   const prompt = calls.length ? await runCode(code('Prompt'), { nodes, input: nodes.Baseline }) : [];
   nodes.Prompt = prompt;
@@ -31,9 +33,51 @@ test('prepare: incident code, inventory id, unknown target', async () => {
   assert.equal(nodes.Prepare[0].json.p.incident_code, 'INC-0004');
   ({ nodes } = await upToPrompt({ target: 'wiki' }));
   assert.deepEqual([nodes.Prepare[0].json.p.hosts, nodes.Prepare[0].json.p.services], [['worker-vm'], ['wiki']]);
-  const r = await upToPrompt({ target: 'nope' }, [{ json: { r: { status: 'error' } } }]);
-  assert.match(r.notice[0].json.messages[0].payload.text, /Unknown target &quot;nope&quot;/); // HTML message: shown as "nope"
+  const r = await upToPrompt({ target: '' }, [{ json: { r: { status: 'error' } } }]);
+  assert.match(r.notice[0].json.messages[0].payload.text, /Nothing to investigate/);
   assert.equal(r.calls.length, 0);
+});
+
+test('prepare: a description from Telegram opens an ad-hoc incident on what it names', async () => {
+  const { nodes } = await upToPrompt({ target: '', symptoms: 'uploads to wiki are slow since 2h', trigger: 'telegram' });
+  const prep = nodes.Prepare[0].json;
+  assert.equal(prep.error, null);
+  assert.equal(prep.p.title, 'Reported: uploads to wiki are slow since 2h');
+  assert.deepEqual([prep.p.hosts, prep.p.services, prep.p.category], [['worker-vm'], ['wiki'], 'other']);
+  assert.equal(prep.p.symptoms, 'uploads to wiki are slow since 2h');
+  assert.equal(prep.range, '2h');
+  assert.deepEqual(prep.prompt.entities, ['wiki']);
+});
+
+test('prepare: a word that is no incident and no inventory id is a description, not an error', async () => {
+  const { nodes } = await upToPrompt({ target: 'uploads', range: '6h', trigger: 'telegram' });
+  const prep = nodes.Prepare[0].json;
+  assert.equal(prep.error, null);
+  assert.equal(prep.p.title, 'Reported: uploads');
+  assert.deepEqual(prep.p.hosts, [inv.global.environment.hypervisor]);
+  assert.equal(prep.range, '6h');
+  const long = (await upToPrompt({ target: '', symptoms: 'x'.repeat(80), trigger: 'telegram' })).nodes.Prepare[0].json.p.title;
+  assert.equal(long, `Reported: ${'x'.repeat(60)}…`);
+});
+
+test('notice: a description names what matched and the range, HTML escaped', async () => {
+  const inc = { id: 51, code: 'INC-0051', title: 'Reported: <b>wiki</b> slow since 2h' };
+  const { notice } = await upToPrompt({ target: '', symptoms: '<b>wiki</b> slow since 2h', trigger: 'telegram' },
+    [{ json: { r: { status: 'running', investigation_id: 9, incident: inc, history: [] } } }]);
+  const text = notice[0].json.messages[0].payload.text;
+  assert.match(text, /Investigating <b>INC-0051<\/b> Reported: &lt;b&gt;wiki&lt;\/b&gt; slow since 2h…/);
+  assert.match(text, /wiki · worker-vm · 2h/);
+  const none = (await upToPrompt({ target: '', symptoms: 'everything is sluggish', trigger: 'telegram' },
+    [{ json: { r: { status: 'running', investigation_id: 9, incident: inc, history: [] } } }])).notice[0].json.messages[0].payload.text;
+  assert.match(none, new RegExp(`no inventory match: starting at ${inv.global.environment.hypervisor}`));
+});
+
+test('poller: a description reaches HLA 20 as symptoms with an empty target', async () => {
+  const poll = renderWorkflow(await loadSource(path.join(root, 'workflows/02-telegram-poller.mjs'), inv), inv, '02').workflow;
+  const v = node(poll, 'Investigate').parameters.workflowInputs.value;
+  assert.match(v.symptoms, /\$json\.prompt/);
+  assert.match(v.target, /\$json\.ref/);
+  assert.equal(v.model, '={{ $json.model || "" }}', 'the @model of /investigate');
 });
 
 test('running: notice for manual triggers, baseline calls, prompt with history and evidence', async () => {
@@ -139,12 +183,6 @@ test('agent wiring: fallback model on index 1, every tool on ai_tool, tool docs 
   const ag = node(wf, 'Investigator');
   assert.equal(ag.parameters.needsFallback, true);
   assert.equal(ag.parameters.options.maxIterations, inv.global.budgets.max_tool_calls + 6);
-  // models in the order of models.investigator.chain, for the agent and (own nodes) for the Writer
-  const names = { claude: 'Claude', deepseek: 'DeepSeek' };
-  inv.global.models.investigator.chain.filter((c) => names[c]).forEach((c, i) => {
-    assert.deepEqual(wf.connections[names[c]].ai_languageModel[0][0], { node: 'Investigator', type: 'ai_languageModel', index: i });
-    assert.deepEqual(wf.connections[`${names[c]} (writer)`].ai_languageModel[0][0], { node: 'Writer', type: 'ai_languageModel', index: i });
-  });
   assert.deepEqual(wf.connections.Investigator.main[0].map((c) => c.node), ['Check answer']);
   assert.deepEqual(wf.connections['Answered?'].main.map((o) => o.map((c) => c.node)), [['Finish'], ['Load evidence']]);
   assert.deepEqual(wf.connections.Writer.main[0].map((c) => c.node), ['Finish']);
@@ -176,4 +214,143 @@ test('HLA 20: the incident card shows Investigating at start and Diagnosed when 
   assert.deepEqual(await runCode(code('Card edit (start)'), { nodes: nodesStart, input: [{ json: { card: null } }] }), []);
   assert.deepEqual(w.connections.Start.main[0].map((c) => c.node).includes('Card (start)'), true);
   assert.deepEqual(w.connections.Save.main[0].map((c) => c.node).includes('Card (done)'), true);
+});
+
+test('daily count: one warning when the investigation past the limit starts, for any trigger', async () => {
+  const limit = inv.global.budgets.investigations_warn_per_day;
+  assert.equal(limit, 10);
+  const texts = (out) => out.flatMap((o) => o.json.messages.map((m) => m.payload.text));
+  const tg = await upToPrompt({ incident_id: 4, trigger: 'telegram' }, startOk, 11);
+  assert.equal(texts(tg.notice).length, 2);
+  assert.match(texts(tg.notice)[1], /⚠️ 11 investigations today \(warning at 10\)/);
+  const auto = await upToPrompt({ incident_id: 4, trigger: 'automatic' }, startOk, 11);
+  assert.deepEqual(texts(auto.notice).map((t) => t.slice(0, 2)), ['⚠️']);
+  assert.equal(texts((await upToPrompt({ incident_id: 4, trigger: 'automatic' }, startOk, 12)).notice).length, 0, 'only the first past the limit');
+  assert.equal(texts((await upToPrompt({ incident_id: 4, trigger: 'automatic' }, startOk, 10)).notice).length, 0);
+  const dup = [{ json: { r: { status: 'duplicate', investigation_id: 9, incident } } }];
+  assert.ok(!texts((await upToPrompt({ incident_id: 4, trigger: 'telegram' }, dup, 11)).notice).some((t) => t.includes('⚠️')), 'no new investigation, no warning');
+  const resumed = await upToPrompt({ investigation_id: 9, trigger: 'queued' }, startOk, 11);
+  assert.ok(!texts(resumed.notice).some((t) => t.includes('⚠️')), 'a queued one resuming was counted when it was created');
+});
+
+test('daily count: HLA 20 counts today in the environment timezone between Start and Notice', () => {
+  const q = node(wf, 'Today');
+  assert.match(q.parameters.query, /FROM investigations WHERE created_at >= \(date_trunc\('day', now\(\) AT TIME ZONE \$1\) AT TIME ZONE \$1\)/);
+  assert.match(q.parameters.options.queryReplacement, /environment\.timezone/);
+  assert.deepEqual(wf.connections.Start.main[0].map((c) => c.node).sort(), ['Card (start)', 'Model', 'Today']);
+  assert.deepEqual(wf.connections.Today.main[0].map((c) => c.node), ['Notice']);
+});
+
+// the same workflow built from other models.investigator settings
+const MISTRAL = { model: 'mistralai/mistral-5-flash', via: 'openrouter', cloud: true, max_tokens: 32000, price_in: 0.084, price_out: 0.24 };
+const LOCAL = { model: 'qwen3-8b', cloud: false, max_tokens: 4096, timeout_s: 1800 };
+async function buildWith(investigator) {
+  const i2 = structuredClone(inv);
+  i2.global.models.investigator = investigator;
+  Object.assign(i2.global.models.providers, { mistral: MISTRAL, local: LOCAL });
+  return renderWorkflow(await loadSource(path.join(root, 'workflows/20-investigate.mjs'), i2), i2, '20').workflow;
+}
+const lm = (w, from) => w.connections[from].ai_languageModel[0][0];
+
+test('model router: one input per choice, picked by the requested model; Claude the agent fallback; Claude then local write', async () => {
+  const w = await buildWith({ choices: ['deepseek', 'mistral'], fallback: ['claude', 'local'] });
+  const sel = node(w, 'Model router');
+  assert.equal(sel.type, '@n8n/n8n-nodes-langchain.modelSelector');
+  assert.equal(sel.parameters.numberInputs, 2);
+  assert.deepEqual(lm(w, 'DeepSeek'), { node: 'Model router', type: 'ai_languageModel', index: 0 });
+  assert.deepEqual(lm(w, 'Mistral'), { node: 'Model router', type: 'ai_languageModel', index: 1 });
+  assert.deepEqual(lm(w, 'Model router'), { node: 'Investigator', type: 'ai_languageModel', index: 0 });
+  assert.deepEqual(lm(w, 'Claude'), { node: 'Investigator', type: 'ai_languageModel', index: 1 });
+  assert.equal(node(w, 'Investigator').parameters.needsFallback, true);
+  const m = node(w, 'Mistral');
+  assert.equal(m.type, '@n8n/n8n-nodes-langchain.lmChatOpenRouter');
+  assert.equal(m.parameters.model, 'mistralai/mistral-5-flash');
+  assert.deepEqual(m.credentials, { openRouterApi: { name: node(w, 'DeepSeek').credentials.openRouterApi.name } }, 'the one OpenRouter credential');
+  // the rules: rule i picks input i+1 when the requested model (default when none or unknown) is choice i
+  const rules = sel.parameters.rules.rule;
+  assert.deepEqual(rules.map((r) => r.modelIndex), [1, 2]);
+  assert.deepEqual(rules.map((r) => r.conditions.conditions[0].rightValue), ['deepseek', 'mistral']);
+  const left = rules[0].conditions.conditions[0].leftValue;
+  assert.ok(rules.every((r) => r.conditions.conditions[0].leftValue === left && r.conditions.conditions[0].operator.operation === 'equals'));
+  const evalLeft = (requested) => new Function('$', `return ${left.slice(3, -2)}`)(() => ({ first: () => ({ json: { model_requested: requested } }) }));
+  assert.deepEqual([evalLeft('mistral'), evalLeft(null), evalLeft(''), evalLeft('gone')], ['mistral', 'deepseek', 'deepseek', 'deepseek']);
+  // the Writer: Claude, then the local model (OpenAI-compatible, its own credential and timeout)
+  assert.deepEqual(lm(w, 'Claude (writer)'), { node: 'Writer', type: 'ai_languageModel', index: 0 });
+  assert.deepEqual(lm(w, 'Local (writer)'), { node: 'Writer', type: 'ai_languageModel', index: 1 });
+  assert.equal(node(w, 'Writer').parameters.needsFallback, true);
+  const loc = node(w, 'Local (writer)');
+  assert.equal(loc.type, '@n8n/n8n-nodes-langchain.lmChatOpenAi');
+  assert.deepEqual([loc.parameters.model.value, loc.parameters.options.timeout, loc.credentials.openAiApi.name], ['qwen3-8b', 300000, inv.global.credentials.local_llm],
+    'capped at 5 min: HLA 20 stops at max_minutes + 5, so a slow local answer would lose the evidence report');
+});
+
+test('model router: a single choice needs no selector; the old chain form wires as before', async () => {
+  const w = await buildWith({ chain: ['deepseek', 'claude'] });
+  assert.equal(w.nodes.some((x) => x.name === 'Model router'), false);
+  assert.deepEqual(lm(w, 'DeepSeek'), { node: 'Investigator', type: 'ai_languageModel', index: 0 });
+  assert.deepEqual(lm(w, 'Claude'), { node: 'Investigator', type: 'ai_languageModel', index: 1 });
+  assert.deepEqual(lm(w, 'Claude (writer)'), { node: 'Writer', type: 'ai_languageModel', index: 0 });
+  assert.equal(node(w, 'Writer').parameters.needsFallback, undefined);
+  const one = await buildWith({ choices: ['mistral'] });
+  assert.deepEqual(lm(one, 'Mistral'), { node: 'Investigator', type: 'ai_languageModel', index: 0 });
+  assert.equal(node(one, 'Investigator').parameters.needsFallback, undefined);
+  assert.deepEqual(lm(one, 'Mistral (writer)'), { node: 'Writer', type: 'ai_languageModel', index: 0 });
+});
+
+test('model router: a provider the build cannot place is an error naming it', async () => {
+  const i2 = structuredClone(inv);
+  i2.global.models.investigator = { choices: ['gpt'] };
+  i2.global.models.providers.gpt = { model: 'openai/gpt-x', cloud: true };
+  await assert.rejects(async () => renderWorkflow(await loadSource(path.join(root, 'workflows/20-investigate.mjs'), i2), i2, '20'), /gpt.*via: openrouter/);
+});
+
+// Config with models.investigator as choices (the private lab's settings)
+const ROUTED = structuredClone(inv);
+ROUTED.global.models.investigator = { choices: ['deepseek', 'mistral'], fallback: ['claude', 'local'] };
+Object.assign(ROUTED.global.models.providers, { mistral: MISTRAL, local: LOCAL });
+const RoutedConfig = [{ json: { inventory: ROUTED } }];
+
+test('requested model: validated against the choices; an unknown one starts nothing and lists them', async () => {
+  let r = await upToPrompt({ target: 'inc-0004', model: 'gpt' }, startOk, 1, RoutedConfig);
+  assert.equal(r.nodes.Prepare[0].json.error, 'Unknown model @gpt. Choose @deepseek (default) or @mistral; /models lists them.');
+  assert.match(r.notice[0].json.messages[0].payload.text, /Unknown model @gpt/);
+  assert.equal(r.calls.length, 0);
+  r = await upToPrompt({ target: 'inc-0004', model: 'MISTRAL' }, startOk, 1, RoutedConfig);
+  assert.equal(r.nodes.Prepare[0].json.model, 'mistral');
+  r = await upToPrompt({ target: 'inc-0004', model: '' }, startOk, 1, RoutedConfig);
+  assert.deepEqual([r.nodes.Prepare[0].json.model, r.nodes.Prepare[0].json.error], ['', null]);
+});
+
+test('requested model: the start notice names it; the default when none was asked for; none for a resumed queued run', async () => {
+  let r = await upToPrompt({ target: 'inc-0004', model: 'mistral' }, startOk, 1, RoutedConfig);
+  assert.match(r.notice[0].json.messages[0].payload.text, /^🔎 Investigating <b>INC-0004<\/b> .*… · mistral-5-flash/);
+  r = await upToPrompt({ target: 'inc-0004' }, startOk, 1, RoutedConfig);
+  assert.match(r.notice[0].json.messages[0].payload.text, /… · deepseek-v4-flash-0731/);
+  r = await upToPrompt({ investigation_id: 7, trigger: 'queued' }, startOk, 1, RoutedConfig);
+  assert.doesNotMatch(r.notice[0].json.messages[0].payload.text, / · deepseek|mistral/);
+});
+
+test('requested model: the Model node stores it only for a running or queued start; Context reads the start result', () => {
+  const m = node(wf, 'Model');
+  assert.match(m.parameters.query, /UPDATE investigations SET model_requested = COALESCE\(model_requested, NULLIF\(\$2, ''\)\) WHERE id = \$1 RETURNING model_requested/);
+  assert.equal(m.alwaysOutputData, true);
+  assert.match(m.parameters.options.queryReplacement, /\['running', 'queued'\]\.includes\(\$\('Start'\)\.first\(\)\.json\.r\.status\) \? \$\('Start'\)\.first\(\)\.json\.r\.investigation_id : 0, \$\('Prepare'\)\.first\(\)\.json\.model/);
+  assert.deepEqual(wf.connections.Start.main[0].map((c) => c.node).includes('Model'), true);
+  assert.deepEqual(wf.connections.Model.main[0].map((c) => c.node), ['Context']);
+  assert.equal(wf.connections.Start.main[0].some((c) => c.node === 'Context'), false);
+});
+
+test('requested model: Finish records the chain that ran (agent) or the Writer chain', async () => {
+  const { nodes } = await upToPrompt({ incident_id: 4, model: 'mistral' }, startOk, 1, RoutedConfig);
+  nodes.Investigator = [{ json: { output: '## Summary\nDisk full [E1].\n## Root cause\nLogs\nConfidence: high\n' } }];
+  let f = (await runCode(code('Finish'), { nodes, input: nodes.Investigator }))[0].json;
+  assert.equal(f.p.model, 'mistralai/mistral-5-flash → claude-sonnet-5-5');
+  nodes.Model = [{ json: { model_requested: null } }];
+  f = (await runCode(code('Finish'), { nodes, input: nodes.Investigator }))[0].json;
+  assert.equal(f.p.model, 'deepseek/deepseek-v4-flash-0731 → claude-sonnet-5-5');
+  nodes.Investigator = [{ json: { error: 'Max iterations (18) reached.' } }];
+  nodes['Load evidence'] = [{ json: { seq: 1, phase: 'baseline', tool: 'loki', function: 'logs_around', target: 'x', ok: true, result: '[E1] x' } }];
+  nodes.Writer = [{ json: { text: '## Summary\nNothing [E1].\n## Root cause\nUnknown\nConfidence: low\n' } }];
+  f = (await runCode(code('Finish'), { nodes, input: nodes.Writer }))[0].json;
+  assert.equal(f.p.model, 'claude-sonnet-5-5 → qwen3-8b (written without tools: Max iterations (18) reached.)');
 });

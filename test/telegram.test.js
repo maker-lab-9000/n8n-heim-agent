@@ -86,3 +86,30 @@ test('More ••• and ‹ Back buttons route as more/back commands with the p
   assert.deepEqual([m.action.type, m.action.ref, m.message_id], ['more', 'INC-3', 50]);
   assert.equal(t.routeUpdate(c, cb(t.encodeCallback('bck', 'INC-3'))).action.type, 'back');
 });
+
+test('/investigate with a description is a prompt; the old forms keep their shape', () => {
+  const msg = (text) => t.routeUpdate(cfg, { update_id: 5, message: { message_id: 1, from: { id: 7 }, chat: { id: 100 }, text } }).action;
+  assert.deepEqual(msg('/investigate saving pages in the wiki is slow since 2h'),
+    { type: 'investigate', ref: null, range: null, prompt: 'saving pages in the wiki is slow since 2h' });
+  assert.deepEqual(msg('/investigate wiki pages save slowly'), { type: 'investigate', ref: null, range: null, prompt: 'wiki pages save slowly' },
+    'an id followed by more than a range is a description');
+  assert.deepEqual(msg('/investigate 3 containers keep restarting').prompt, '3 containers keep restarting', 'a leading number stays a number');
+  assert.deepEqual(msg('/investigate proxmox 2h'), { type: 'investigate', ref: 'proxmox', range: '2h' });
+  assert.deepEqual(msg('/investigate proxmox 30 min'), { type: 'investigate', ref: null, range: null, prompt: 'proxmox 30 min' });
+  assert.deepEqual(msg('/investigate 46'), { type: 'investigate', ref: 'INC-0046', range: null });
+  assert.equal(msg(`/investigate ${'slow '.repeat(300)}`).prompt.length, 1000);
+});
+
+test('/investigate @model: the model first, then the target or the description as before; /models', () => {
+  const cfg = { chat_id: '1', allowed_user_ids: ['2'] };
+  const msg = (text) => t.routeUpdate(cfg, { update_id: 2, message: { message_id: 6, text, from: { id: 2 }, chat: { id: 1 } } }).action;
+  assert.deepEqual(msg('/investigate @mistral uploads slow since 2h'), { type: 'investigate', ref: null, range: null, prompt: 'uploads slow since 2h', model: 'mistral' });
+  assert.deepEqual(msg('/investigate @Mistral INC-0042 2h'), { type: 'investigate', ref: 'INC-0042', range: '2h', model: 'mistral' });
+  assert.deepEqual(msg('/investigate @deepseek 46'), { type: 'investigate', ref: 'INC-0046', range: null, model: 'deepseek' });
+  assert.deepEqual(msg('/investigate @mistral'), { type: 'help', topic: 'investigate' });
+  assert.deepEqual(msg('/investigate INC-0042'), { type: 'investigate', ref: 'INC-0042', range: null }, 'no model: as before');
+  assert.deepEqual(msg('/models'), { type: 'models' });
+  assert.match(t.HELP, /^\/investigate \[@model\] <INC-id \| host \| service> \[range\]/m);
+  assert.match(t.HELP, /^\/investigate \[@model\] <what you see>/m);
+  assert.match(t.HELP, /^\/models - the investigation models to choose from/m);
+});
