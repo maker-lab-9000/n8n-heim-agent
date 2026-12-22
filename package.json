@@ -1,7 +1,7 @@
 {
   "name": "n8n-homelab-monitoring-agent",
   "license": "MIT",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Topology-aware homelab investigation agent for n8n, driven by a YAML inventory.",
   "type": "commonjs",

@@ -153,3 +153,70 @@ test('resolveTarget: exact id, the id without punctuation, or a documented Loki 
   assert.notEqual(plan.ok, false, JSON.stringify(plan));
   assert.match(JSON.stringify(plan), /read as \\"iot-hub\\"|read as "iot-hub"/);
 });
+
+test('a long range averages rates over the whole step, so bursts between samples are not missed', () => {
+  const at = (range) => planToolCall(inv, { tool: 'prometheus', function: 'disk_latency_by_role', range }, NOW);
+  const long = at('7d');
+  const r = long.requests.find((x) => x.key === 'write_mb_s');
+  assert.equal(r.qs.step, 10080);
+  assert.match(r.qs.query, /\[10080s\]/);
+  assert.doesNotMatch(r.qs.query, /\[5m\]/);
+  assert.match(long.meta.notes.join(' '), /averages over 168m/);
+  const short = at('1h');
+  assert.match(short.requests.find((x) => x.key === 'write_mb_s').qs.query, /\[5m\]/);
+  assert.deepEqual(short.meta.notes, []);
+});
+
+test('promql: a window shorter than the step is run as asked, with a warning', () => {
+  const plan = (query, range) => planToolCall(inv, { tool: 'prometheus', function: 'promql', query, range }, NOW);
+  const p = plan('rate(x[5m])', '7d');
+  assert.equal(p.requests[0].qs.query, 'rate(x[5m])');
+  assert.match(p.meta.notes.join(' '), /\[5m\] is shorter than the 168m step/);
+  assert.deepEqual(plan('increase(x[1d])', '7d').meta.notes, []);
+  assert.deepEqual(plan('rate(x[5m])', '1h').meta.notes, []);
+});
+
+test('failed_logins searches every host over 24h and skips SSH key negotiation', () => {
+  const p = planToolCall(inv, { tool: 'loki', function: 'failed_logins' }, NOW);
+  assert.equal(p.ok, true);
+  assert.equal(p.meta.range_s, 86400);
+  const q = p.requests[0].qs.query;
+  assert.match(q, /^\{host=~"\.\+"\}/);
+  assert.match(q, /!= "Failed publickey"/);
+  const rx = new RegExp(/\|~ "\(\?i\)([^"]+)"/.exec(q)[1], 'i');
+  for (const l of ['Login attempt or request with invalid authentication from Mac (192.0.2.9)', 'Failed password for root from 192.0.2.9', 'authentication failure; rhost=192.0.2.9 user=root@pam',
+    'Username or password is incorrect. Try again.', 'Failure message: Invalid token.', 'unauthorized: Invalid API Key', 'Connection closed by authenticating user root 192.0.2.9 port 1 [preauth]']) assert.match(l, rx);
+  assert.doesNotMatch('Accepted publickey for operator from 192.0.2.9', rx);
+});
+
+test('storage_growth and ha_entities plan without a target', () => {
+  const s = planToolCall(inv, { tool: 'prometheus', function: 'storage_growth' }, NOW);
+  assert.deepEqual(s.requests.map((r) => r.key), ['storage_used_gb', 'storage_change_24h_gb', 'storage_change_7d_gb', 'guest_written_24h_gb', 'guest_written_7d_gb', 'guest_fs_change_7d_gb']);
+  assert.ok(s.requests.every((r) => r.url.endsWith('/api/v1/query')));
+  const t = planToolCall(inv, { tool: 'prometheus', function: 'storage_steps' }, NOW);
+  assert.equal(t.meta.range_s, 7 * 86400);
+  assert.match(t.requests[0].qs.query, /\[10080s\]/);
+  const h = planToolCall(inv, { tool: 'prometheus', function: 'ha_entities' }, NOW);
+  assert.deepEqual(h.requests.map((r) => r.key), ['newly_unavailable_24h', 'availability_changes_24h', 'unavailable_by_group']);
+});
+
+test('home assistant has no error_log: the API answers 404, the log is in Loki', () => {
+  const p = planToolCall(inv, { tool: 'home_assistant', function: 'error_log' }, NOW);
+  assert.equal(p.ok, false);
+  assert.match(inv.tools.home_assistant.description, /loki recent_errors/);
+});
+
+test('guest disk writes use the counters pve-exporter has (pve_disk_written_bytes without _total does not exist)', () => {
+  for (const [name, fn] of Object.entries(inv.tools.prometheus.functions)) {
+    for (const q of Object.values(fn.queries || {})) assert.doesNotMatch(q, /pve_(disk_(written|read)|network_(receive|transmit))_bytes(?!_total)/, name);
+  }
+});
+
+test('storage_growth measures used bytes, so enlarging a disk is not a change', () => {
+  assert.match(inv.tools.prometheus.functions.storage_growth.queries.guest_fs_change_7d_gb, /node_filesystem_size_bytes.+ - .*node_filesystem_avail_bytes/);
+});
+
+test('the 24h baseline of a long range uses the same window as the values it is compared with', () => {
+  const p = planToolCall(inv, { tool: 'prometheus', function: 'storage_steps', range: '7d' }, NOW);
+  assert.match(p.requests.find((r) => r.key === 'guest_written_gb__baseline').qs.query, /_total\[10080s\].*\)\[7d:10080s\] offset 1d\)$/);
+});

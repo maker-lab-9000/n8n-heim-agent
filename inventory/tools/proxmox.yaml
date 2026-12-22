@@ -21,11 +21,11 @@ functions:
     description: Recent Proxmox tasks (vzdump backups, starts/stops, migrations) with start/end times and status.
     path: /api2/json/nodes/${node}/tasks?limit=40
   task_log:
-    description: Log of one task (args.upid from recent_tasks).
+    description: Log of one task (upid from recent_tasks).
     path: /api2/json/nodes/${node}/tasks/${upid}/log?limit=200
   cluster_resources:
     description: Every guest and storage with status and resource use.
     path: /api2/json/cluster/resources
   disk_smart:
-    description: Full SMART report of one disk (args.device, e.g. sda - resolve the role first with prometheus disk_latency_by_role).
+    description: Full SMART report of one disk (device, e.g. sda - resolve the role first with prometheus disk_latency_by_role).
     path: /api2/json/nodes/${node}/disks/smart?disk=/dev/${device}

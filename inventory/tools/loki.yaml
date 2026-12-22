@@ -18,7 +18,7 @@ functions:
     query: '${loki}'
     limit: 100
   logs_around:
-    description: Log lines of the entity within +-5 minutes of a timestamp (args.at, ISO-8601).
+    description: Log lines of the entity within +-5 minutes of a timestamp (at, ISO-8601).
     requires: [loki]
     mode: lines
     query: '${loki}'
@@ -35,6 +35,12 @@ functions:
     default_range: 24h
     query: '{host=~".+"} |~ "(?i)(out of memory|oom-kill|oom_reaper|killed process)"'
     limit: 500
+  failed_logins:
+    description: Failed logins and rejected tokens on every host and container, grouped by source with count, client and last seen. SSH clients offering several keys are left out.
+    mode: patterns
+    default_range: 24h
+    query: '{host=~".+"} |~ "(?i)(failed password|invalid user|authentication failure|failed to authenticate|invalid authentication|login failed|failed login|login attempt|invalid (username|password|credentials|token|api key)|incorrect (username|password)|(username|password) is incorrect|closed by authenticating user)" != "Failed publickey"'
+    limit: 2000
   log_volume:
     description: Log lines per 5 minutes for the entity (spot bursts and silences).
     requires: [loki]

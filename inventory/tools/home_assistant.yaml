@@ -1,21 +1,18 @@
 # Read-only Home Assistant REST API. Entities in redaction.ha_entity_denylist are never returned.
 tool: home_assistant
-description: Read-only Home Assistant REST API (non-admin token).
+description: Read-only Home Assistant REST API (non-admin token). For its core log use loki recent_errors; for what became unavailable use prometheus ha_entities.
 functions:
   states:
-    description: Current state and attributes of one entity (args.entity_id) or a filtered list (args.domain, e.g. "sensor"; args.state, e.g. "unavailable" - adds counts per device prefix).
+    description: Current state and attributes of one entity (entity_id) or a filtered list (domain, e.g. "sensor"; state, e.g. "unavailable" - adds counts per device prefix).
     path: /api/states
   history:
-    description: Timeline of one entity (args.entity_id) over the range.
+    description: Timeline of one entity (entity_id) over the range.
     path: /api/history/period/${start}?filter_entity_id=${entity_id}&end_time=${end}&minimal_response
     default_range: 6h
   logbook:
-    description: What changed and when (optionally args.entity_id) over the range.
+    description: What changed and when (optionally entity_id) over the range.
     path: /api/logbook/${start}?end_time=${end}
     default_range: 6h
-  error_log:
-    description: Home Assistant core error log since its last restart (prefer loki for time windows).
-    path: /api/error_log
   config:
     description: Version, components and configuration state.
     path: /api/config

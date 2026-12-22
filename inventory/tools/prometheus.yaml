@@ -58,8 +58,32 @@ functions:
     mode: range
     default_range: 1h
     queries:
-      write_mb_s: topk(10, rate(pve_disk_written_bytes[5m]) / 1e6 * on(id) group_left(name) pve_guest_info)
-      read_mb_s: topk(10, rate(pve_disk_read_bytes[5m]) / 1e6 * on(id) group_left(name) pve_guest_info)
+      write_mb_s: topk(10, rate(pve_disk_written_bytes_total[5m]) / 1e6 * on(id) group_left(name) pve_guest_info)
+      read_mb_s: topk(10, rate(pve_disk_read_bytes_total[5m]) / 1e6 * on(id) group_left(name) pve_guest_info)
+  storage_growth:
+    description: What grew and who wrote - used GB and change over 24h and 7d of every Proxmox storage, GB written per guest, and the change inside each guest's filesystems. A pool that grew while the guests' filesystems did not = blocks rewritten or deleted but not trimmed.
+    mode: instant
+    queries:
+      storage_used_gb: pve_disk_usage_bytes{id=~"storage/.*"} / 1e9
+      storage_change_24h_gb: delta(pve_disk_usage_bytes{id=~"storage/.*"}[24h]) / 1e9
+      storage_change_7d_gb: delta(pve_disk_usage_bytes{id=~"storage/.*"}[7d]) / 1e9
+      guest_written_24h_gb: topk(8, increase(pve_disk_written_bytes_total[24h]) / 1e9 * on(id) group_left(name) pve_guest_info)
+      guest_written_7d_gb: topk(8, increase(pve_disk_written_bytes_total[7d]) / 1e9 * on(id) group_left(name) pve_guest_info)
+      guest_fs_change_7d_gb: sum by (instance, mountpoint) (delta(node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs|zfs"}[7d]) - delta(node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs|zfs"}[7d])) / 1e9
+  storage_steps:
+    description: When a storage grew and which guest wrote at that moment - GB per step for storages and guests; compare their max_at.
+    mode: range
+    default_range: 7d
+    queries:
+      storage_change_gb: delta(pve_disk_usage_bytes{id=~"storage/.*"}[5m]) / 1e9
+      guest_written_gb: increase(pve_disk_written_bytes_total[5m]) / 1e9 * on(id) group_left(name) pve_guest_info
+  ha_entities:
+    description: Home Assistant entities that became unavailable in the last 24h, those switching between available and unavailable, and all unavailable ones counted per group (first word of the entity id). Groups offline by design are left out.
+    mode: instant
+    queries:
+      newly_unavailable_24h: 'topk(30, 1 - (hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"} == 0 and on(entity) (max_over_time(hass_entity_available[24h]) == 1)))'
+      availability_changes_24h: 'topk(15, changes(hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"}[24h]) > 2)'
+      unavailable_by_group: 'topk(50, count by (group) (label_replace(hass_entity_available{entity!~"[a-z_]+\\.(desktop|lab)(_.+)?"} == 0, "group", "$1", "entity", "[a-z_]+\\.([^_]+).*")))'
   guest_resources:
     description: Hypervisor view of one VM/CT - up, CPU (fraction of its cores), memory used vs allocated, root disk used.
     requires: [pve_id]
