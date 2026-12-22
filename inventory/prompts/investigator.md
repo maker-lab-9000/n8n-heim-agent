@@ -62,8 +62,8 @@ One row per line, pipe-separated: host | component | finding | crit|warn|info|ok
 (problems first; e.g. "pve-lab | pool-a | 61.0% (+6.0pt/3d) ↘ +0.3pt/d | warn | E6")
 ## Root cause
 Type: confirmed|hypothesis · Confidence: high|medium|low|inconclusive
-ONE line causal chain, e.g. "pool growth ← batch staging ← import writes ×2"
-2-4 full sentences explaining it: what failed and when, at which step, how the evidence shows that, and why the nearest alternative fits less well [E#]. The short-cell style does not apply here.
+First line, always: ONE causal chain under 150 characters, no sentence, e.g. "pool growth ← batch staging ← import writes ×2"
+Then, on a new line, 2-4 full sentences explaining it, one thought per sentence: what failed and when, at which step, how the evidence shows that, and why the nearest alternative fits less well [E#]. The short-cell style does not apply here.
 + supporting fact with its value and time [E#]   (3-6 of them when the evidence allows)
 ? not verified: what would settle it [E#]
 x ruled out [E#]
@@ -77,4 +77,4 @@ x ruled out [E#]
 (gather = collect the data that would settle a hypothesis; at most 5 actions, most urgent first)
 ## Needs
 One row per line, 4 cells without labels: need | why it was missing in THIS run | how to provide it (metric, tool, token, config) | gain for the next analysis
-(no header row; 0-4 rows: what would have made this investigation faster or more certain; omit the rows if nothing was missing)
+(no header row; 0-4 rows: what would have made this investigation faster or more certain; omit the rows if nothing was missing. Only what someone can still add: check with discover_metrics that it does not exist already, and leave out history from before a monitor or sensor was created)

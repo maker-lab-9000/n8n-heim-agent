@@ -241,4 +241,5 @@ test('monitor_history: only monitors below 100% in the last week, without a targ
   const p = planToolCall(inv, { tool: 'prometheus', function: 'monitor_history' }, NOW);
   assert.equal(p.ok, true);
   assert.match(p.requests[0].qs.query, /_uptime_1_day.*min_over_time.*\[7d\]\) < 100/);
+  assert.match(p.requests.find((x) => /response_ms/.test(x.key)).qs.query, /hass_sensor_duration_ms.*and on\(monitor\)/);
 });

@@ -8,13 +8,13 @@
 ![Node.js ≥22](https://img.shields.io/badge/node-%E2%89%A522-43853D?logo=node.js&logoColor=white)
 ![n8n 2.43.x](https://img.shields.io/badge/n8n-2.43.x-EA4B71?logo=n8n&logoColor=white)
 
-![n8n](https://img.shields.io/badge/n8n-5b5b5b?style=for-the-badge&logo=n8n)
-![Node.js](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)
-![Postgres](https://img.shields.io/badge/postgres-%23316192.svg?style=for-the-badge&logo=postgresql&logoColor=white)
-![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=for-the-badge&logo=Prometheus&logoColor=white)
-![Grafana](https://img.shields.io/badge/grafana-%23F46800.svg?style=for-the-badge&logo=grafana&logoColor=white)
 ![Proxmox](https://img.shields.io/badge/Proxmox-E57000?style=for-the-badge&logo=proxmox&logoColor=white)
 ![Home Assistant](https://img.shields.io/badge/home%20assistant-%2341BDF5.svg?style=for-the-badge&logo=home-assistant&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=for-the-badge&logo=Prometheus&logoColor=white)
+![Postgres](https://img.shields.io/badge/postgres-%23316192.svg?style=for-the-badge&logo=postgresql&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)
+![n8n](https://img.shields.io/badge/n8n-5b5b5b?style=for-the-badge&logo=n8n)
+![Grafana](https://img.shields.io/badge/grafana-%23F46800.svg?style=for-the-badge&logo=grafana&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white)
 
@@ -39,8 +39,11 @@ Openrouter bill amounts to approximately 0.5$ per month when using DeepSeek V4 F
 
 - Ingest Alertmanager webhooks, poll Uptime Kuma and reconcile missed alerts.
 - Keep one Telegram card per incident, edited in place, with the value behind each alert read from Prometheus.
-- Investigate on demand or by policy. Start with a runbook, then let a model request bounded checks.
-- Review trends, resolve incidents with feedback and export incident history to XLSX.
+- Investigate on demand or by policy: an incident, a host, a service or a problem described in your own words. Start with a runbook, then let a model request bounded checks.
+- Pick the investigation model per request (`/investigate @mistral ...`), with a fallback when it fails.
+- Report in clear sections: root cause, evidence, open points, ruled-out causes, findings, failed logins and next actions. Every claim cites its evidence.
+- List what data or tools the model was missing, so the next investigation can be more certain.
+- Review trends, resolve incidents with feedback and export incident history to XLSX, with links to the reports.
 - Open optional web reports with sortable findings, timelines and seven-day charts. Track model usage and estimated costs in PostgreSQL.
 
 ## Example output
@@ -77,17 +80,17 @@ YAML describes your environment. A Node.js build validates it and embeds tested 
 | n8n (self-hosted) | 2.43.x, with AI nodes and the public API | Yes | Runs the workflows. `make deploy` uses its API. |
 | PostgreSQL | 14+ | Yes | Incidents, investigations, report pages and usage ([sql](sql)) |
 | Prometheus | HTTP API | Yes | Metrics for tools, audits and the daily trend report |
-| Loki | HTTP API | Yes | Logs for tools and audits |
+| Loki | HTTP API | Yes | Logs for tools and audits, including failed logins |
 | Telegram bot | Bot API | Yes | Alerts, commands, reports and feedback |
-| Cloud model | Anthropic, or DeepSeek directly or via OpenRouter | Yes | Investigator and daily analyst |
+| Cloud model | Anthropic, DeepSeek (directly or via OpenRouter) or Mistral via OpenRouter | Yes | Investigator and daily analyst |
 | Alertmanager | `send_resolved` webhooks | Optional | Alert intake (HLA 01) |
 | Uptime Kuma | Metrics API | Optional | Availability intake (HLA 04) and tool |
 | Proxmox VE | API token, PVEAuditor | Optional | Guest, storage and task checks; inventory sync |
-| Home Assistant | Long-lived token | Optional | Entity and service checks |
+| Home Assistant | Long-lived token | Optional | Entity and service checks; Uptime Kuma history, through its sensors in Prometheus |
 | Grafana | PostgreSQL datasource | Optional | [Agent dashboard](grafana) |
-| OpenAI-compatible local server | for example llama-server | Optional | Local fallback for the daily analyst |
+| OpenAI-compatible local server | for example llama-server | Optional | Local fallback for the daily analyst and the report writer |
 
-Build machine: Node.js 22+, npm, Make and Bash. Docker is needed only for `make test-db`.
+Build machine: Node.js 22+, npm, Make and Bash. Docker is needed only for `make test-db` and `make integration`.
 
 npm packages, used only by the build and test scripts on the build machine (the code embedded in n8n has no dependencies):
 

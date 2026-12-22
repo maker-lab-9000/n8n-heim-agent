@@ -65,3 +65,12 @@ test('page: the root cause explanation is rendered, and older reports without on
   const src = String(p.client);
   assert.match(src, /P\.rc\.detail \? `<div class="why">\$\{esc\(P\.rc\.detail\)\}<\/div>` : ''/);
 });
+
+test('page: root-cause points are grouped under headings', () => {
+  const src = String(p.client);
+  for (const h of ['Evidence', 'Still open', 'Ruled out']) assert.ok(src.includes(`'${h}'`), h);
+});
+
+test('page: a summary that only repeats the root cause is not shown twice', () => {
+  assert.match(String(p.client), /P\.summary && !\(P\.rc\.statement && P\.summary\.startsWith\(P\.rc\.statement\)\)/);
+});
