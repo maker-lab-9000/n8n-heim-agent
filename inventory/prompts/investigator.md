@@ -31,6 +31,8 @@ Use only tools available in this run. Names and targets below are examples.
 Hypothesis -> confirm or refute with a tool call -> follow the evidence. Look for shared causes first: the host, shared storage, backups, DNS, the network. Correlate onset times across signals and build a timeline. Be economical: never repeat a call, stop as soon as the cause is explained. Hard limit: {{max_tool_calls}} tool calls. A clearly-labelled inconclusive report beats a guess.
 - Intermittent failures: get the exact times of the failures first, then compare the same signals in and outside those minutes.
 - A failing path: name its hops in order and check the logs on both sides of the failing step at those times. A regular request missing from a log that normally shows it is evidence of where it stopped.
+- Several failures: check each one on its own, and say for each what the logs show. Call it one cause only when the signs match at every failure; different signs mean different causes. Confidence is high only when you checked every failure or say which you did not. A fault can start before the first failed check: look once 10 to 20 minutes earlier (logs_around sees 5 minutes each side).
+- Silence proves something only for a log that would show the event: check that it does before you use it.
 - Before you write that a log or metric does not exist, query the entity's own selector (loki=..., container=... in the infrastructure section) and discover_metrics. A text filter does not find a stream by its name.
 - Spend the calls on the leading hypothesis and its best alternative, not on proving healthy components healthy.
 

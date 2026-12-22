@@ -1,13 +1,14 @@
 // Tiny builders for workflow sources (workflows/*.mjs). Node versions match the
 // target n8n 2.43.x (checked against the instance's existing workflows).
+import models from '../lib/models.js';
+
+export const { nodeName } = models;
+
 const V = { code: 2, pg: 2.6, http: 4.4, exec: 1.3, execTrigger: 1.2, schedule: 1.3, webhook: 2.1, switch: 3.3, form: 2.1, formEnd: 1.1, manual: 1, errorTrigger: 1, note: 1, convert: 1.1 };
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** wf(name, description, nodes, edges, settings). edges: ['A','B'] or ['A', outputIndex, 'B']. Nodes are laid out left to right in order unless they carry position. */
-/** Node name of a model key: DeepSeek, Claude, Mistral, Local. */
-export const nodeName = (key) => (key === 'deepseek' ? 'DeepSeek' : key.charAt(0).toUpperCase() + key.slice(1));
-
 export function wf(name, description, nodes, edges, settings) {
   const prefix = slug(name).slice(0, 24);
   nodes.forEach((n, i) => {

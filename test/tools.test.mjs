@@ -100,10 +100,13 @@ test('loki patterns: query_range backward with limit and ns timestamps', () => {
   assert.equal(r.qs.end, String(Date.parse(NOW)) + '000000');
 });
 
-test('loki logs_around centres the window on args.at', () => {
+test('loki logs_around reads both sides of args.at, each from that moment outwards', () => {
   const p = planToolCall(inv, { tool: 'loki', function: 'logs_around', target: 'model', at: '2026-12-07T08:00:00Z' }, NOW);
-  assert.equal(p.requests[0].qs.start, String(Date.parse('2026-12-07T07:55:00Z')) + '000000');
-  assert.equal(p.requests[0].qs.end, String(Date.parse('2026-12-07T08:05:00Z')) + '000000');
+  const ns = (t) => String(Date.parse(t)) + '000000';
+  assert.deepEqual(p.requests.map((r) => [r.key, r.qs.start, r.qs.end, r.qs.direction]), [
+    ['logs', ns('2026-12-07T07:55:00Z'), ns('2026-12-07T08:00:00Z'), 'backward'],
+    ['logs_after', ns('2026-12-07T08:00:00Z'), ns('2026-12-07T08:05:00Z'), 'forward']]);
+  assert.equal(p.meta.range_s, 600);
 });
 
 test('logql fallback refuses unbounded selectors', () => {
@@ -183,7 +186,7 @@ test('failed_logins searches every host over 24h and skips SSH key negotiation',
   const q = p.requests[0].qs.query;
   assert.match(q, /^\{host=~"\.\+"\}/);
   assert.match(q, /!= "Failed publickey"/);
-  const rx = new RegExp(/\|~ "\(\?i\)([^"]+)"/.exec(q)[1], 'i');
+  const rx = new RegExp([...q.matchAll(/\|~ "\(\?i\)([^"]+)"/g)].pop()[1], 'i');
   for (const l of ['Login attempt or request with invalid authentication from Mac (192.0.2.9)', 'Failed password for root from 192.0.2.9', 'authentication failure; rhost=192.0.2.9 user=root@pam',
     'Username or password is incorrect. Try again.', 'Failure message: Invalid token.', 'unauthorized: Invalid API Key', 'Connection closed by authenticating user root 192.0.2.9 port 1 [preauth]']) assert.match(l, rx);
   assert.doesNotMatch('Accepted publickey for operator from 192.0.2.9', rx);
@@ -242,4 +245,15 @@ test('monitor_history: only monitors below 100% in the last week, without a targ
   assert.equal(p.ok, true);
   assert.match(p.requests[0].qs.query, /_uptime_1_day.*min_over_time.*\[7d\]\) < 100/);
   assert.match(p.requests.find((x) => /response_ms/.test(x.key)).qs.query, /hass_sensor_duration_ms.*and on\(monitor\)/);
+});
+
+test('failed_logins: the cheap first filter lets every line through that the full pattern finds', () => {
+  const q = planToolCall(inv, { tool: 'loki', function: 'failed_logins' }, NOW).requests[0].qs.query;
+  const [first, full] = [...q.matchAll(/\|~ "\(\?i\)\(([^"]*)\)"/g)].map((m) => m[1]);
+  assert.ok(full, 'two filters');
+  // expand (a|b) groups into plain phrases
+  const expand = (s) => { const m = s.match(/\(([^()]*)\)/); return m ? m[1].split('|').flatMap((x) => expand(s.replace(m[0], x))) : [s]; };
+  const split = full.split(/\|(?![^(]*\))/).flatMap(expand);
+  assert.ok(split.length > 15);
+  for (const phrase of split) assert.match(phrase, new RegExp(first, 'i'));
 });
