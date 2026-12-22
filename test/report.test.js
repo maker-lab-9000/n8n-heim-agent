@@ -101,3 +101,11 @@ test('needs: the header row and copied labels are dropped', () => {
   const p = r.parseReport('## Summary\nx [E1]\n## Needs\nneed | why | how | gain\n**need: per-guest usage** | why: all zero | how to provide it: add exporter | gain: names the writer\nlogs | a how: b | c | d\n');
   assert.deepEqual(p.needs, [{ need: 'per-guest usage', why: 'all zero', how: 'add exporter', gain: 'names the writer' }, { need: 'logs', why: 'a how: b', how: 'c', gain: 'd' }]);
 });
+
+test('root cause: the explanation under the chain is kept', () => {
+  const p = r.parseReport('## Summary\nx [E1]\n## Root cause\nType: hypothesis · Confidence: medium\nprobe timeouts ← relay\nBoth windows lost two probes in a row [E2].\nNeither reached the gateway [E3].\n+ gap in the access log [E3]\n');
+  assert.equal(p.rc.statement, 'probe timeouts ← relay');
+  assert.equal(p.rc.detail, 'Both windows lost two probes in a row [E2]. Neither reached the gateway [E3].');
+  assert.equal(p.root_cause, 'probe timeouts ← relay\nBoth windows lost two probes in a row [E2]. Neither reached the gateway [E3].\n✓ gap in the access log');
+  assert.equal(r.parseReport('## Summary\nx\n## Root cause\nonly a chain\n').rc.detail, '');
+});

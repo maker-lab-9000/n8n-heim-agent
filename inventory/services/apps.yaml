@@ -32,7 +32,21 @@ entities:
     kind: service
     runtime: docker
     parent: worker-vm
+    depends_on:
+      - internet
     observability:
       cadvisor_name: gateway
       loki: '{container_name="gateway"}'
       expect_logs: true
+      kuma:
+        - Public gateway
+  # What is outside the lab can be an entity too: its monitor tells a line outage from a fault further along.
+  - id: internet
+    kind: external
+    title: Internet line
+    observability:
+      expect_logs: false
+      kuma:
+        - Internet check
+    knowledge:
+      - internet

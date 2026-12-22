@@ -75,3 +75,20 @@ test('toolDoc renders a tool description for the agent from the inventory', () =
   assert.match(d, /promql/);
   assert.ok(d.length < 4000, String(d.length));
 });
+
+test('context: what the alert names is a subject too, before the host it was filed under', () => {
+  const c = buildContext(inv, { code: 'INC-0043', title: 'Public gateway slipping', category: 'other', severity: 'warning', hosts: ['iot-hub'], services: [],
+    alerts: [{ name: 'kuma-monitor-uptime-24h-public-gateway', summary: '98.6% 24h uptime; wiki container up' }] });
+  assert.deepEqual(c.subjects, ['gateway', 'wiki', 'iot-hub']);
+  assert.equal(c.entities.find((e) => e.id === 'gateway').loki, '{container_name="gateway"}');
+  // nothing named: the filed host stays the only subject
+  assert.deepEqual(buildContext(inv, { title: 'CPU overheating', category: 'cpu', hosts: ['pve-lab'], services: [], alerts: [{ name: '', summary: 'k10temp 90 C' }] }).subjects, ['pve-lab']);
+});
+
+test('context: the internet line is a dependency of the gateway, with its own monitor', () => {
+  const c = buildContext(inv, { title: 'Public gateway slipping', category: 'other', hosts: ['iot-hub'], services: [], alerts: [] });
+  const net = c.entities.find((e) => e.id === 'internet');
+  assert.deepEqual([net.role, net.kind, net.kuma], ['dependency', 'external', ['Internet check']]);
+  assert.match(c.knowledge.internet, /Internet check/);
+  assert.equal(inv.index.by_kuma['Internet check'], 'internet');
+});

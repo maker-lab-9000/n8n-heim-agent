@@ -77,6 +77,12 @@ functions:
     queries:
       storage_change_gb: delta(pve_disk_usage_bytes{id=~"storage/.*"}[5m]) / 1e9
       guest_written_gb: increase(pve_disk_written_bytes_total[5m]) / 1e9 * on(id) group_left(name) pve_guest_info
+  monitor_history:
+    description: History of the Uptime Kuma monitors that were below 100% in the last 7 days (their 24h uptime % over the range, from Home Assistant's Kuma sensors). A step down marks a failed check. Monitors down by design are left out.
+    mode: range
+    default_range: 3d
+    queries:
+      uptime_24h_pct: 'hass_sensor_unit_percent{entity=~"sensor\\..+_uptime_1_day",entity!~"sensor\\.(desktop|lab)_.+"} and on(entity) (min_over_time(hass_sensor_unit_percent[7d]) < 100)'
   ha_entities:
     description: Home Assistant entities that became unavailable in the last 24h, those switching between available and unavailable, and all unavailable ones counted per group (first word of the entity id). Groups offline by design are left out.
     mode: instant

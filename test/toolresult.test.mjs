@@ -157,3 +157,9 @@ test('failed_logins: no match is said plainly, without the selector hint', () =>
   const d = JSON.parse(summarizeToolResult(inv, plan.meta, { logs: { status: 'success', data: { result: [] } } }, {}).text);
   assert.equal(d.hint, 'No failed logins in this range.');
 });
+
+test('a filtered log window without matches says what that can mean, not that the selector is wrong', () => {
+  const plan = planToolCall(inv, { tool: 'loki', function: 'logs_around', target: 'gateway', at: NOW, query: 'check' }, NOW);
+  const d = JSON.parse(summarizeToolResult(inv, plan.meta, { logs: { status: 'success', data: { result: [] } } }, {}).text);
+  assert.match(d.hint, /^No line matches the filter.*same filter at a time when it worked/);
+});

@@ -384,3 +384,12 @@ test('every investigation collects failed logins and is told to report them', as
   assert.match(text, /never leave them out/i);
   assert.match(text, /this agent's own calls/i);
 });
+
+test('prompt: explains the cause in depth and gives baseline results enough room', async () => {
+  const { nodes } = await upToPrompt({ target: 'inc-0004' });
+  const long = [{ json: { ok: true, evidence_id: 'E1', result: '[E1] ' + 'x'.repeat(2900) + 'END' } }];
+  const out = await runCode(code('Prompt'), { nodes, input: long });
+  assert.match(out[0].json.system, /xEND/);
+  assert.match(out[0].json.system, /both sides of the failing step/);
+  assert.match(out[0].json.system, /key negotiation/);
+});

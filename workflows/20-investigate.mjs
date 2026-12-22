@@ -30,7 +30,7 @@ function tool(inv, name, x, y) {
     function: `={{ $fromAI('function', 'Function name from the list in the tool description', 'string') }}`,
     target: fromAI('target', 'Inventory id of the host, guest or service, e.g. worker-vm or wiki. Empty = the hypervisor.'),
     range: fromAI('range', 'Lookback like 30m, 6h, 2d. Empty = the function default.'),
-    query: fromAI('query', 'Only for promql/logql/discover_metrics/logs_around: the PromQL/LogQL expression or the metric-name substring. Otherwise empty.'),
+    query: fromAI('query', 'promql/logql: the PromQL/LogQL expression. discover_metrics: a metric-name substring. loki logs_around, service_logs, recent_errors: optional text (regex) the lines must contain, or a full LogQL query. Otherwise empty.'),
     at: fromAI('at', 'Only for logs_around: ISO-8601 time to center on. Otherwise empty.'),
     args: extraArgs(name),
     investigation_id: "={{ $('Start').first().json.r.investigation_id }}",
