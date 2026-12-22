@@ -22,7 +22,17 @@ A single problem can trigger alerts from several guests running on Proxmox. This
 
 ## Costs
 
-Openrouter bill amounts to approximately 0.5$ per month when using DeepSeek V4 Flash 0731 in a combination with locally hosted qwen3-8b for the agentic part.
+OpenRouter billed about **$0.64 for 30 days** (November 23 to December 22, 2026), or roughly $0.02 per day:
+
+| Model | Cost | Share |
+|---|---|---|
+| DeepSeek V4 Flash 0731 | $0.327 | 51.2% |
+| DeepSeek V4.1 Flash 1017 | $0.280 | 43.9% |
+| Mistral 5 Flash | $0.032 | 5.0% |
+
+![OpenRouter usage per day and model](docs/images/openrouter-usage.png)
+
+The locally hosted qwen3-8b adds no API costs. Claude, the default fallback, is billed by Anthropic and is not included.
 
 ## Project History
 
@@ -72,6 +82,39 @@ flowchart LR
 ```
 
 YAML describes your environment. A Node.js build validates it and embeds tested JavaScript in n8n workflows. The model sees selected context and evidence. Operators decide which actions to take.
+
+## Workflows
+
+The agent is 18 n8n workflows. Small sub-workflows do one job each and are called by the others, so there is one place that decides on incidents, one that runs diagnostics and one that talks to Telegram.
+
+![Workflows in n8n](docs/images/n8n-workflows.png)
+
+| Workflow | Starts | What it does |
+|---|---|---|
+| **Intake** | | |
+| HLA 01 Alertmanager webhook | Webhook | Receives alerts |
+| HLA 02 Poll bot updates | Every 10 s | Handles Telegram commands and buttons |
+| HLA 03 Forms | Web form | Starts an investigation or resolves an incident |
+| HLA 04 Uptime Kuma poller | Every 2 min | Turns monitor changes into alerts |
+| **Sub-workflows** | | |
+| HLA 00 Config | Called | Returns the compiled inventory |
+| HLA 10 Process alerts | Called | Groups alerts into incidents and applies policies |
+| HLA 20 Investigate | Called | Collects evidence, runs the model and writes the report |
+| HLA 30 Run diagnostic | Called | Runs every read-only check for the investigator |
+| HLA 41 Resolve dialog | Called | Records feedback on a report |
+| HLA 46 Incidents XLSX | Called | Exports the incident history |
+| HLA 60 Send | Called | Sends and edits all Telegram messages |
+| **Reports and usage** | | |
+| HLA 45 Daily report | 07:00 and 22:00, or called | Analyzes trends |
+| HLA 47 Model tokens | Every 10 min | Records tokens and costs per model |
+| HLA 48 Report page | Webhook | Serves the web reports |
+| **Upkeep** | | |
+| HLA 50 Sync check | Daily at 06:30 | Compares Proxmox guests with the inventory |
+| HLA 51 Audit | Every 15 min | Checks telemetry and catches missed alerts |
+| HLA 90 Error handler | On a workflow error | Reports failures to Telegram |
+| HLA 99 Apply migrations | Manually | Updates the database schema |
+
+[Architecture](docs/ARCHITECTURE.md) shows how they call each other.
 
 ## Dependencies
 
