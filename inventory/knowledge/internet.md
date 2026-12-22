@@ -1,0 +1,1 @@
+The Kuma monitor "Internet check" requests a public address by IP, so it does not depend on DNS. Compare it with another external failure at the same minutes: both failing = the line or the router; only the other one failing = the fault is further along; names failing while it is fine = DNS.

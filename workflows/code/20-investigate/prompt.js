@@ -4,7 +4,7 @@ const inv = $('Config').first().json.inventory;
 const r = $('Start').first().json.r;
 const incident = r.incident;
 const ctx = buildContext(inv, incident);
-const baseline = $input.all().map((it) => String(it.json.result || '').slice(0, 1800)).join('\n\n');
+const baseline = $input.all().map((it) => String(it.json.result || '').slice(0, 3000)).join('\n\n');
 const history = (r.history || []).map((h) => `- ${h.code} ${h.title} (${String(h.opened_at).slice(0, 10)}, ${h.status})` +
   (h.false_positive ? ' FALSE POSITIVE' : '') + (h.actual_root_cause ? `; root cause (confirmed): ${h.actual_root_cause}` : h.agent_root_cause ? `; agent said: ${h.agent_root_cause}` : '') +
   (h.resolution ? `; fixed by: ${h.resolution}` : '')).join('\n');

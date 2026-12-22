@@ -18,7 +18,7 @@ functions:
     query: '${loki}'
     limit: 100
   logs_around:
-    description: Log lines of the entity within +-5 minutes of a timestamp (at, ISO-8601).
+    description: Log lines of the entity within +-5 minutes of a timestamp (at, ISO-8601), optionally only those matching query.
     requires: [loki]
     mode: lines
     query: '${loki}'

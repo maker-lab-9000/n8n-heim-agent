@@ -60,3 +60,8 @@ test('HLA 48: webhook -> key check -> lookup -> HTML; malformed keys never reach
   const noPage = await loadSource(path.join(root, 'workflows/48-report-page.mjs'), Object.assign({}, inv, { global: Object.assign({}, inv.global, { endpoints: Object.assign({}, inv.global.endpoints, { report_page: undefined }) }) }));
   assert.equal(noPage, null, 'off without endpoints.report_page');
 });
+
+test('page: the root cause explanation is rendered, and older reports without one still work', () => {
+  const src = String(p.client);
+  assert.match(src, /P\.rc\.detail \? `<div class="why">\$\{esc\(P\.rc\.detail\)\}<\/div>` : ''/);
+});

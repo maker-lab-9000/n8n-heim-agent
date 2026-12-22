@@ -220,3 +220,25 @@ test('the 24h baseline of a long range uses the same window as the values it is 
   const p = planToolCall(inv, { tool: 'prometheus', function: 'storage_steps', range: '7d' }, NOW);
   assert.match(p.requests.find((r) => r.key === 'guest_written_gb__baseline').qs.query, /_total\[10080s\].*\)\[7d:10080s\] offset 1d\)$/);
 });
+
+test('loki: a query on a log function filters its lines instead of being ignored', () => {
+  const q = (fn, query) => planToolCall(inv, { tool: 'loki', function: fn, target: 'worker-vm', at: '2026-12-07T08:00:00Z', query }, NOW);
+  assert.equal(q('logs_around', 'proxy|"x"').requests[0].qs.query, '{host="worker-vm"} |~ "(?i)proxy|\\"x\\""');
+  assert.match(q('service_logs', 'timeout').requests[0].qs.query, /\|~ "\(\?i\)timeout"$/);
+  assert.equal(q('logs_around', '{container_name="gateway"} |= "check"').requests[0].qs.query, '{container_name="gateway"} |= "check"');
+  assert.equal(q('logs_around', '{host=~".*"}').ok, false, 'a full query is guarded like logql');
+  assert.equal(q('logs_around', '').requests[0].qs.query, '{host="worker-vm"}');
+});
+
+test('logql: filtering text for an entity name points at that entity\'s own stream', () => {
+  const notes = (query) => planToolCall(inv, { tool: 'loki', function: 'logql', query }, NOW).meta.notes.join(' ');
+  assert.match(notes('{host="worker-vm"} |~ "(?i)wiki|gateway"'), /searches the line text, not stream names.*gateway = \{container_name="gateway"\}/);
+  assert.equal(notes('{container_name="gateway"} |= "gateway"'), '');
+  assert.equal(notes('{host="worker-vm"} |= "timeout"'), '');
+});
+
+test('monitor_history: only monitors below 100% in the last week, without a target', () => {
+  const p = planToolCall(inv, { tool: 'prometheus', function: 'monitor_history' }, NOW);
+  assert.equal(p.ok, true);
+  assert.match(p.requests[0].qs.query, /_uptime_1_day.*min_over_time.*\[7d\]\) < 100/);
+});

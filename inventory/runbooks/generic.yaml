@@ -6,3 +6,5 @@ baseline:
   - {tool: prometheus, function: host_health, target: hypervisor, range: 1h}
   - {tool: loki, function: recent_errors, range: 1h}
   - {tool: loki, function: failed_logins, range: 24h}
+hints:
+  - For a slow or failing monitor get the failure times first (prometheus monitor_history, Kuma's log), then look at each hop of its path at those times.

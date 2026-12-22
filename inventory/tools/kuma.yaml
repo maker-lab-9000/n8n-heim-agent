@@ -2,4 +2,4 @@ tool: kuma
 description: Uptime Kuma monitor status (from its /metrics endpoint).
 functions:
   monitor_status:
-    description: Status (up/down/pending/maintenance), response time and certificate days left for the entity's monitors (all monitors when target is empty).
+    description: Status now (up/down/pending/maintenance), response time and certificate days left for the entity's monitors (all monitors when target is empty).
