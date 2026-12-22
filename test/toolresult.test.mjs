@@ -163,3 +163,46 @@ test('a filtered log window without matches says what that can mean, not that th
   const d = JSON.parse(summarizeToolResult(inv, plan.meta, { logs: { status: 'success', data: { result: [] } } }, {}).text);
   assert.match(d.hint, /^No line matches the filter.*same filter at a time when it worked/);
 });
+
+const AT = '2026-12-07T08:00:00Z';
+const around = (target, before, after, opts) => {
+  const plan = planToolCall(inv, { tool: 'loki', function: 'logs_around', target, at: AT }, NOW);
+  const t = (s) => String(Date.parse(AT) + s * 1000) + '000000';
+  const wrap = (v) => ({ status: 'success', data: { result: v.length ? [{ stream: { host: 'worker-vm', unit: 'x.service' }, values: v.map(([s, l]) => [t(s), l]) }] : [] } });
+  return JSON.parse(summarizeToolResult(inv, plan.meta, { logs: Array.isArray(before) ? wrap(before) : before, logs_after: Array.isArray(after) ? wrap(after) : after }, opts || {}).text);
+};
+
+test('logs_around: repeats are folded and the lines nearest the moment are kept, oldest first', () => {
+  const noise = Array.from({ length: 100 }, (_, i) => [i + 20, `peer 12 unknown, removing route ${i}`]);
+  const d = around('worker-vm', [[-2, 'uplink lost'], [-200, 'first sign']], noise.concat([[5, 'relay connected']]));
+  assert.deepEqual(d.lines.map((l) => l.replace(/^\S+ \S+ /, '')), ['first sign', 'uplink lost', 'relay connected', ...[0, 1, 2].map((i) => `peer 12 unknown, removing route ${i}`)]);
+  assert.deepEqual(d.repeats, [{ count: 97, first_seen: '2026-12-07T08:00:23Z', last_seen: '2026-12-07T08:01:59Z', source: 'worker-vm/x.service', example: 'peer 12 unknown, removing route 3' }]);
+  assert.equal(d.range, '10m');
+});
+
+test('logs_around: too much for one answer drops the lines furthest from the moment and says so', () => {
+  const words = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26));
+  const side = (sign) => Array.from({ length: 140 }, (_, i) => [sign * (i + 1), `event ${words(i)} ${sign < 0 ? 'before' : 'after'} ${'text '.repeat(20)}`]);
+  const d = around('worker-vm', side(-1), side(1));
+  const at = d.lines.map((l) => (Date.parse(l.slice(0, 20)) - Date.parse(AT)) / 1000);
+  assert.ok(at.includes(-1) && at.includes(1));
+  assert.ok(Math.abs(at[0] + at[at.length - 1]) <= 1, 'both sides reach equally far');
+  assert.equal(d.omitted, 280 - d.lines.length);
+  assert.equal(d.lines_omitted, undefined, 'fitJson had nothing left to cut');
+});
+
+test('logs_around: one side failing is noted, both failing is an error', () => {
+  const bad = { status: 'error', error: 'boom' };
+  const d = around('worker-vm', [[-1, 'x']], bad);
+  assert.equal(d.lines.length, 1);
+  assert.match(d.incomplete, /after .*boom/);
+  assert.match(around('worker-vm', bad, bad).error, /boom/);
+});
+
+test('logs_around: a document service keeps its text private in folded repeats too', () => {
+  const doc = inv.global.redaction.document_services[0];
+  const v = Array.from({ length: 9 }, (_, i) => [i + 1, `opened secretfile ${i}`]);
+  const d = around(doc, [], v, { cloud: true });
+  assert.doesNotMatch(JSON.stringify(d), /secretfile/);
+  assert.match(d.lines[0], /9 lines/);
+});

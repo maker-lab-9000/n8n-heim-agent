@@ -18,11 +18,11 @@ functions:
     query: '${loki}'
     limit: 100
   logs_around:
-    description: Log lines of the entity within +-5 minutes of a timestamp (at, ISO-8601), optionally only those matching query.
+    description: Log lines of the entity within +-5 minutes of a timestamp (at, ISO-8601), oldest first, optionally only those matching query. Repeated lines are counted in repeats; when there are too many, those nearest the timestamp are kept.
     requires: [loki]
     mode: lines
     query: '${loki}'
-    limit: 150
+    limit: 500
   kernel_events:
     description: Kernel messages of the hypervisor (disk errors, OOM, amdgpu, md RAID, I/O errors) grouped into patterns.
     mode: patterns
@@ -39,7 +39,8 @@ functions:
     description: Failed logins and rejected tokens on every host and container, grouped by source with count, client and last seen. SSH clients offering several keys are left out.
     mode: patterns
     default_range: 24h
-    query: '{host=~".+"} |~ "(?i)(failed password|invalid user|authentication failure|failed to authenticate|invalid authentication|login failed|failed login|login attempt|invalid (username|password|credentials|token|api key)|incorrect (username|password)|(username|password) is incorrect|closed by authenticating user)" != "Failed publickey"'
+    # the short filter first: Loki runs it about four times faster, and every phrase of the second contains one of its words
+    query: '{host=~".+"} |~ "(?i)(fail|invalid|incorrect|attempt|authenticating)" |~ "(?i)(failed password|invalid user|authentication failure|failed to authenticate|invalid authentication|login failed|failed login|login attempt|invalid (username|password|credentials|token|api key)|incorrect (username|password)|(username|password) is incorrect|closed by authenticating user)" != "Failed publickey"'
     limit: 2000
   log_volume:
     description: Log lines per 5 minutes for the entity (spot bursts and silences).

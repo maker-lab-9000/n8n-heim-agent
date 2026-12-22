@@ -345,17 +345,25 @@ test('requested model: the Model node stores it only for a running or queued sta
   assert.equal(wf.connections.Start.main[0].some((c) => c.node === 'Context'), false);
 });
 
-test('requested model: Finish records the chain that ran (agent) or the Writer chain', async () => {
+test('requested model: Finish records only the models that ran', async () => {
   const { nodes } = await upToPrompt({ incident_id: 4, model: 'mistral' }, startOk, 1, RoutedConfig);
   nodes.Investigator = [{ json: { output: '## Summary\nDisk full [E1].\n## Root cause\nLogs\nConfidence: high\n' } }];
   let f = (await runCode(code('Finish'), { nodes, input: nodes.Investigator }))[0].json;
+  assert.equal(f.p.model, 'mistralai/mistral-5-flash');
+  nodes.Claude = [{ json: {} }]; // the fallback took over
+  f = (await runCode(code('Finish'), { nodes, input: nodes.Investigator }))[0].json;
   assert.equal(f.p.model, 'mistralai/mistral-5-flash → claude-sonnet-5-5');
+  delete nodes.Claude;
   nodes.Model = [{ json: { model_requested: null } }];
   f = (await runCode(code('Finish'), { nodes, input: nodes.Investigator }))[0].json;
-  assert.equal(f.p.model, 'deepseek/deepseek-v4-flash-0731 → claude-sonnet-5-5');
+  assert.equal(f.p.model, 'deepseek/deepseek-v4-flash-0731');
   nodes.Investigator = [{ json: { error: 'Max iterations (18) reached.' } }];
   nodes['Load evidence'] = [{ json: { seq: 1, phase: 'baseline', tool: 'loki', function: 'logs_around', target: 'x', ok: true, result: '[E1] x' } }];
   nodes.Writer = [{ json: { text: '## Summary\nNothing [E1].\n## Root cause\nUnknown\nConfidence: low\n' } }];
+  nodes['Claude (writer)'] = [{ json: {} }];
+  f = (await runCode(code('Finish'), { nodes, input: nodes.Writer }))[0].json;
+  assert.equal(f.p.model, 'claude-sonnet-5-5 (written without tools: Max iterations (18) reached.)');
+  nodes['Local (writer)'] = [{ json: {} }];
   f = (await runCode(code('Finish'), { nodes, input: nodes.Writer }))[0].json;
   assert.equal(f.p.model, 'claude-sonnet-5-5 → qwen3-8b (written without tools: Max iterations (18) reached.)');
 });
@@ -397,4 +405,9 @@ test('prompt: explains the cause in depth and gives baseline results enough room
   assert.match(out[0].json.system, /xEND/);
   assert.match(out[0].json.system, /both sides of the failing step/);
   assert.match(out[0].json.system, /key negotiation/);
+});
+
+test('the investigator checks each failure on its own before naming one cause', async () => {
+  const { prompt } = await upToPrompt({ incident_id: 4 }, startOk);
+  assert.match(prompt[0].json.system, /Several failures: check each one on its own/);
 });
