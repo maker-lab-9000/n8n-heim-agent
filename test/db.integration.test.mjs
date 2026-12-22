@@ -59,6 +59,17 @@ test('investigation lifecycle: ad-hoc start, duplicate, queue, finish hands over
     const deep = await q('agent_start_investigation', { incident_code: 'INC-0001', trigger: 'deeper', max_concurrent: 5 });
     assert.deepEqual([deep.previous.root_cause, deep.previous.report_md], ['db', '## Summary\nold']);
     await q('agent_finish_investigation', { investigation_id: deep.investigation_id, status: 'failed' });
+    // a queued deeper run is resumed with trigger "queued": it still gets the whole previous report, the last complete one
+    await c.query("UPDATE investigations SET report_md = '## Summary\n' || repeat('x', 9000) || 'END' WHERE id = 1");
+    await c.query("INSERT INTO investigations (incident_id, trigger, status, report_md) VALUES (1, 'telegram', 'incomplete', 'no analysis')");
+    const dq = await q('agent_start_investigation', { incident_code: 'INC-0001', trigger: 'deeper', max_concurrent: 0 });
+    assert.equal(dq.status, 'queued');
+    const dr = await q('agent_start_investigation', { investigation_id: dq.investigation_id, trigger: 'queued', max_concurrent: 5 });
+    assert.deepEqual([dr.status, dr.previous.model], ['running', 'claude']);
+    assert.match(dr.previous.report_md, /END$/);
+    assert.deepEqual((await q('agent_command', { type: 'choose_deeper', ref: 'inc-0001' })), { code: 'INC-0001', previous: { model: 'claude', confidence: 'high' } });
+    assert.match((await q('agent_command', { type: 'choose_deeper', ref: 'INC-9999' })).error, /unknown incident/);
+    await c.query('DELETE FROM investigations WHERE id > $1', [deep.investigation_id]);
     const resumed = await q('agent_start_investigation', { investigation_id: 2, max_concurrent: 1 });
     assert.deepEqual([resumed.status, resumed.incident.code], ['running', 'INC-0002']);
     // history: a resolved incident on the same host with feedback is returned

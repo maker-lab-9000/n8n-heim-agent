@@ -80,10 +80,10 @@ BEGIN
     'investigation_id', inv_id,
     'running_ahead', running,
     'incident', agent_incident_json(inc_id),
-    'previous', CASE WHEN p->>'trigger' = 'deeper' THEN (
-      SELECT jsonb_build_object('summary', y.summary, 'root_cause', y.root_cause, 'confidence', y.confidence, 'report_md', left(y.report_md, 4000))
+    'previous', CASE WHEN (SELECT trigger FROM investigations WHERE id = inv_id) = 'deeper' THEN (   -- the stored trigger: a resumed run comes with 'queued'
+      SELECT jsonb_build_object('summary', y.summary, 'root_cause', y.root_cause, 'confidence', y.confidence, 'model', y.model, 'report_md', left(y.report_md, 12000))
       FROM investigations y WHERE y.incident_id = inc_id AND y.status IN ('done', 'incomplete') AND y.id <> inv_id
-      ORDER BY y.created_at DESC LIMIT 1) END,
+      ORDER BY (y.status = 'done') DESC, y.created_at DESC LIMIT 1) END,
     'history', COALESCE((
       SELECT jsonb_agg(h) FROM (
         SELECT i.code, i.title, i.category, i.hosts, i.services, i.opened_at, i.status,

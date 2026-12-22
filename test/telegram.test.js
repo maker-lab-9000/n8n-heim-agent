@@ -113,3 +113,9 @@ test('/investigate @model: the model first, then the target or the description a
   assert.match(t.HELP, /^\/investigate \[@model\] <what you see>/m);
   assert.match(t.HELP, /^\/models - the investigation models to choose from/m);
 });
+
+test('dig deeper: the button carries no model, the model button does', () => {
+  const cb = (data) => t.routeUpdate({ chat_id: '1', allowed_user_ids: ['2'] }, { update_id: 1, callback_query: { id: 'q', data, from: { id: 2 }, message: { message_id: 5, chat: { id: 1 } } } }).action;
+  assert.deepEqual(cb('deep|INC-7|'), { type: 'investigate_deeper', ref: 'INC-7', range: null, callback_id: 'q' });
+  assert.deepEqual(cb('deep|INC-7|mistral'), { type: 'investigate_deeper', ref: 'INC-7', range: null, model: 'mistral', callback_id: 'q' });
+});
