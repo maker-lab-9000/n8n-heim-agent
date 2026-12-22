@@ -193,3 +193,16 @@ test('back refreshes the card text too, not only the keyboard', () => {
   assert.equal(ms[1].method, 'editMessageText');
   assert.equal(ms[1].payload.message_id, 5);
 });
+
+test('/models: the choices with the default marked, the fallbacks and how to choose', () => {
+  const i2 = Object.assign({}, inv, { global: Object.assign({}, inv.global, { models: {
+    investigator: { choices: ['deepseek', 'mistral'], fallback: ['claude', 'local'] },
+    providers: { deepseek: { model: 'deepseek/deepseek-v4-flash-0731', via: 'openrouter' }, mistral: { model: 'mistralai/mistral-5-flash', via: 'openrouter' },
+      claude: { model: 'claude-sonnet-5-5' }, local: { model: 'qwen3-8b', cloud: false } } } }) });
+  const text = formatCommand(i2, A('models'), {}, NOW)[0].payload.text;
+  assert.match(text, /<b>Investigation models<\/b>\n@deepseek \(default\) · deepseek-v4-flash-0731\n@mistral · mistral-5-flash\n/);
+  assert.match(text, /\nFallback: claude-sonnet-5-5, then qwen3-8b writes the report without tools\n/);
+  assert.match(text, /\nChoose with \/investigate @mistral &lt;INC-id \| host \| service \| what you see&gt;$/);
+  const one = Object.assign({}, i2, { global: Object.assign({}, i2.global, { models: Object.assign({}, i2.global.models, { investigator: { chain: ['claude'] } }) }) });
+  assert.match(formatCommand(one, A('models'), {}, NOW)[0].payload.text, /@claude \(default\) · claude-sonnet-5-5\nNo fallback\nOnly one model is set up/);
+});

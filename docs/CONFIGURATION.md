@@ -59,15 +59,17 @@ Use HTTP(S) URLs without trailing slashes, as reachable **from n8n** except for 
 
 ### Models
 
-Both `models.investigator.chain` and `models.daily_analyst.chain` are required ordered lists such as `[deepseek, claude]`. Define corresponding entries in `models.providers`. Both require at least one cloud model. The first two supported cloud entries are used. The daily route can additionally include `local`, tried last. Remove it from the chain to disable it.
+`models.investigator` takes `choices` and `fallback`, e.g. `{choices: [deepseek, mistral], fallback: [claude, local]}`. Choices are cloud models one can ask for with `/investigate @name` (2 to 10 go through a Model Selector; the first is the default). The first cloud entry of `fallback` is the agent's fallback; the report writer (no tools) uses it and then `local`. The local model is never a choice. The older `chain: [a, b, ...]` still works and means `choices: [a]`, `fallback: [b, ...]`.
+
+`models.daily_analyst.chain` is a required ordered list such as `[deepseek, claude, local]`, each tried in turn; it needs at least one cloud model, and `local` is tried last. Define every key used in `models.providers`.
 
 | Provider key | Purpose and fallback |
 |---|---|
 | model | Required string from the provider catalogue. Confirm access and tool support, e.g. deepseek-chat. Example model availability and pricing are unverified. |
-| via | DeepSeek only, native by default. For openrouter use the provider-qualified ID and OpenRouter credential. |
+| via | `native` (DeepSeek's own API, the default) or `openrouter` for any model, e.g. `mistralai/mistral-5-flash`. Every OpenRouter provider uses the `deepseek` credential, of type OpenRouter. A key other than claude, deepseek or local needs `via: openrouter`. |
 | max_tokens | Output limit, 8192 for cloud, 4096 for local |
-| timeout_s | Local request timeout in seconds, default 1800. Cloud nodes ignore this field. |
-| price_in, price_out | Numeric costs per million input and output tokens from your plan, e.g. 0.15 and 0.25. Missing prices contribute zero. Use consistent currency. |
+| timeout_s | Local request timeout in seconds, default 1800 (the investigation's report writer waits at most 300). Cloud nodes ignore this field. |
+| price_in, price_out | Numeric costs per million input and output tokens from your plan, e.g. 0.06 and 0.18. Missing prices contribute zero. Use consistent currency. |
 
 Provider `cloud` (boolean), `models.cloud_allowed_default` (boolean) and `models.local_guard` fields `max_host_cpu_pct` and `min_host_mem_available_gb` (numbers, e.g. 85 and 4) are metadata. They do **not** prevent cloud requests or enforce load limits. Do not deploy if the configured providers cannot receive your data.
 
@@ -75,7 +77,7 @@ Provider `cloud` (boolean), `models.cloud_allowed_default` (boolean) and `models
 
 | Group | Fields with defaults and purpose |
 |---|---|
-| budgets (required object) | max_tool_calls 12 per investigation agent, max_minutes 10 plus five minutes of workflow grace, max_concurrent_investigations 1 |
+| budgets (required object) | max_tool_calls 12 per investigation agent, max_minutes 10 plus five minutes of workflow grace, max_concurrent_investigations 1, investigations_warn_per_day 10 (one Telegram warning when the next one starts) |
 | budgets | max_range_hours 168, max_log_lines 200 (base request size), max_series 50, max_result_chars 6000 per tool result |
 | correlation | window_minutes 10 for related alerts. dependency_depth is accepted metadata, e.g. 2. |
 | context | knowledge_cap_chars 2500 per entity, history_incidents 3, dependency_depth 2 for context traversal |

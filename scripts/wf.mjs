@@ -5,13 +5,8 @@ const V = { code: 2, pg: 2.6, http: 4.4, exec: 1.3, execTrigger: 1.2, schedule: 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** wf(name, description, nodes, edges, settings). edges: ['A','B'] or ['A', outputIndex, 'B']. Nodes are laid out left to right in order unless they carry position. */
-/** The cloud models of a chain (global.yaml models.<key>.chain), in order: [primary, fallback?]. */
-export const CLOUD_MODELS = ['claude', 'deepseek'];
-/** Default node name of each cloud model (n.claude / n.deepseek). */
-export const MODEL_NODE = { claude: 'Claude', deepseek: 'DeepSeek' };
-export function cloudChain(inv, key) {
-  return inv.global.models[key].chain.filter((c) => CLOUD_MODELS.includes(c) && inv.global.models.providers[c]).slice(0, 2);
-}
+/** Node name of a model key: DeepSeek, Claude, Mistral, Local. */
+export const nodeName = (key) => (key === 'deepseek' ? 'DeepSeek' : key.charAt(0).toUpperCase() + key.slice(1));
 
 export function wf(name, description, nodes, edges, settings) {
   const prefix = slug(name).slice(0, 24);
@@ -69,6 +64,17 @@ export const n = {
     : { name, type: '@n8n/n8n-nodes-langchain.lmChatDeepSeek', typeVersion: 1, position,
         parameters: { model: spec.model, options: { maxTokens: spec.max_tokens || 8192, temperature: 0.2 } },
         credentials: { deepSeekApi: { name: '{{CRED:deepseek}}' } } },
+  // The chat model node of a provider key (global.yaml models.providers): OpenRouter for any via: openrouter,
+  // the local model (cloud: false) on its OpenAI-compatible server, Claude and DeepSeek on their own APIs.
+  model: (inv, key, position, name = nodeName(key)) => {
+    const spec = (inv.global.models.providers || {})[key] || {};
+    if (spec.via === 'openrouter' || key === 'deepseek') return n.deepseek(spec, position, name);
+    if (key === 'claude') return n.claude(spec, position, name);
+    if (key === 'local' || spec.cloud === false) return { name, type: '@n8n/n8n-nodes-langchain.lmChatOpenAi', typeVersion: 1.3, position,
+      parameters: { model: { __rl: true, value: spec.model, mode: 'id' }, options: { maxTokens: spec.max_tokens || 4096, temperature: 0.2, timeout: (spec.timeout_s || 1800) * 1000 } },
+      credentials: { openAiApi: { name: '{{CRED:local_llm}}' } } };
+    throw new Error(`models.providers.${key}: no node for it; set via: openrouter (or use claude, deepseek or local)`);
+  },
   note: (name, content, position, size) => ({ name, type: 'n8n-nodes-base.stickyNote', typeVersion: V.note, position, parameters: Object.assign({ content }, size || { width: 420, height: 180 }) }),
 };
 

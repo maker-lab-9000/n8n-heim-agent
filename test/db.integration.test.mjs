@@ -306,3 +306,65 @@ test('card values: a refiring alert starts clean; an answer with no series clear
     assert.ok(card.alerts[0].value_at, 'the card knows when the value was read');
   } finally { await c.end(); }
 });
+
+test('daily count: the Today query of HLA 20 counts investigations since local midnight', { skip }, async () => {
+  const { loadInventory } = await import('../scripts/load.mjs');
+  const { renderWorkflow, loadSource } = await import('../scripts/build.mjs');
+  const { inventory: inv } = loadInventory(path.join(root, 'inventory'));
+  const wf = renderWorkflow(await loadSource(path.join(root, 'workflows/20-investigate.mjs'), inv), inv, '20').workflow;
+  const sql = wf.nodes.find((n) => n.name === 'Today').parameters.query;
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    await c.query('TRUNCATE incidents, investigations RESTART IDENTITY CASCADE');
+    const tz = 'Pacific/Kiritimati'; // UTC+14: local midnight is far from UTC midnight
+    const midnight = (await c.query("SELECT date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1 AS m", [tz])).rows[0].m;
+    for (const at of [new Date(midnight - 60000), new Date(midnight.getTime() + 60000), new Date()]) {
+      await c.query("INSERT INTO investigations (trigger, status, created_at) VALUES ('telegram', 'done', $1)", [at]);
+    }
+    assert.equal((await c.query(sql, [tz])).rows[0].today, 2, 'the one a minute before local midnight is yesterday');
+  } finally { await c.end(); }
+});
+
+test('requested model: the Model query of HLA 20 keeps the first request; a resume with none keeps it', { skip }, async () => {
+  const { loadInventory } = await import('../scripts/load.mjs');
+  const { renderWorkflow, loadSource } = await import('../scripts/build.mjs');
+  const { inventory: inv } = loadInventory(path.join(root, 'inventory'));
+  const wf20 = renderWorkflow(await loadSource(path.join(root, 'workflows/20-investigate.mjs'), inv), inv, '20').workflow;
+  const sql = wf20.nodes.find((x) => x.name === 'Model').parameters.query;
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    await c.query('TRUNCATE incidents, investigations RESTART IDENTITY CASCADE');
+    const id = (await c.query("INSERT INTO investigations (trigger, status) VALUES ('telegram', 'queued') RETURNING id")).rows[0].id;
+    const run = async (inv, model) => (await c.query(sql, [inv, model])).rows;
+    assert.deepEqual(await run(id, 'mistral'), [{ model_requested: 'mistral' }]);
+    assert.deepEqual(await run(id, ''), [{ model_requested: 'mistral' }], 'the queued run resumes on its request');
+    assert.deepEqual(await run(id, 'deepseek'), [{ model_requested: 'mistral' }], 'never relabelled');
+    assert.deepEqual(await run(0, 'mistral'), [], 'not running or queued: nothing stored');
+    const id2 = (await c.query("INSERT INTO investigations (trigger, status) VALUES ('automatic', 'running') RETURNING id")).rows[0].id;
+    assert.deepEqual(await run(id2, ''), [{ model_requested: null }], 'none asked for: the default');
+  } finally { await c.end(); }
+});
+
+test('a queued investigation left behind a crashed one starts when its incident is asked for again', { skip }, async () => {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  const q = async (fn, p) => (await c.query(`SELECT ${fn}($1::jsonb) AS r`, [JSON.stringify(p)])).rows[0].r;
+  try {
+    await c.query('TRUNCATE incidents, alerts, alert_events, investigations, feedback RESTART IDENTITY CASCADE; ALTER SEQUENCE incident_code_seq RESTART');
+    const crashed = await q('agent_start_investigation', { title: 'A', hosts: ['web'], max_concurrent: 1 });
+    const queued = await q('agent_start_investigation', { title: 'B', hosts: ['resolver'], max_concurrent: 1 });
+    assert.deepEqual([crashed.status, queued.status], ['running', 'queued']);
+    await c.query("UPDATE investigations SET model_requested = 'mistral' WHERE id = $1", [queued.investigation_id]);
+    // still running: a repeat is a duplicate
+    assert.equal((await q('agent_start_investigation', { incident_code: queued.incident.code, max_concurrent: 1 })).status, 'duplicate');
+    // the crashed one goes stale; nothing finishes, so nothing hands the queue over
+    await c.query('UPDATE investigations SET started_at = now() - interval \'1 hour\' WHERE id = $1', [crashed.investigation_id]);
+    const again = await q('agent_start_investigation', { incident_code: queued.incident.code, max_concurrent: 1, stale_minutes: 15 });
+    assert.deepEqual([again.status, again.investigation_id, again.incident.code], ['running', queued.investigation_id, queued.incident.code]);
+    const row = (await c.query('SELECT status, started_at IS NOT NULL AS started, model_requested FROM investigations WHERE id = $1', [queued.investigation_id])).rows[0];
+    assert.deepEqual(row, { status: 'running', started: true, model_requested: 'mistral' }, 'it keeps the model it was asked with');
+    assert.equal((await c.query("SELECT status FROM investigations WHERE id = $1", [crashed.investigation_id])).rows[0].status, 'failed');
+  } finally { await c.end(); }
+});

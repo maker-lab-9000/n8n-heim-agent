@@ -96,7 +96,7 @@ Check the inventory name in the build output. The preview **reads the live API**
 make deploy APPLY=1
 ```
 
-This publishes sub-workflows and the error handler. Existing active triggers are republished too. For a fresh install, open **HLA 99 DB: Apply migrations** in n8n and run it manually. Confirm seven migration rows through `007_card_values`. Run HLA 99 again after adding migrations, right after the deploy: until `007_card_values` is applied, HLA 10 stops before sending cards.
+This publishes sub-workflows and the error handler. Existing active triggers are republished too. For a fresh install, open **HLA 99 DB: Apply migrations** in n8n and run it manually. Confirm eight migration rows through `008_model_requested`. Run HLA 99 again after adding migrations, right after the deploy: until `007_card_values` is applied, HLA 10 stops before sending cards, and until `008_model_requested` is applied, HLA 20 stops at its Model step.
 
 ```sh
 make deploy APPLY=1 ACTIVATE=1
@@ -146,13 +146,13 @@ GRANT SELECT (entity_id, checked_at, metrics_ok, logs_ok, kuma_ok, detail)
   ON audit_results TO grafana_ro;
 ```
 
-Add a PostgreSQL datasource with UID `hla-postgres` and that login. Import [the dashboard](../grafana/agent-dashboard.json). Limit datasource access to trusted users because these tables include incident details and operator feedback.
+Add a PostgreSQL datasource with UID `hla-postgres` and that login. Import [the dashboard](../grafana/agent-dashboard.json). Its **Investigation trigger** filter (All by default) narrows the investigation, tooling-feedback, tool-call and model-token panels to e.g. `telegram`; **Investigations per day by trigger** draws `budgets.investigations_warn_per_day` as a line. Limit datasource access to trusted users because these tables include incident details and operator feedback.
 
 ## 8. Verify in staging
 
 - Send `/status`. Expect a reply within a polling cycle. Open the protected forms at `/form/hla-investigate` and `/form/hla-resolve`.
 - Set `SMOKE_WEBHOOK_AUTH` to the complete Authorization value. Run `make smoke` immediately after activation. It sends a firing and a resolved test alert. Expect 401/403 without auth, two HTTP 200 responses and successful HLA 10 runs. Both examples disable notifications for qid `test`. A rebuild clears the deployment IDs required by smoke.
-- Send `/investigate <entity-id> 2h` with an active target. Verify evidence references. Try `/trends` and check for category results. These commands can incur model charges.
+- Send `/investigate <entity-id> 2h` with an active target, then `/models` and `/investigate @<second choice> <entity-id>`. Verify evidence references. Try `/trends` and check for category results. These commands can incur model charges.
 - If HLA 48 is enabled, open a report from Telegram on the intended device. Check that `/webhook/hla-report?k=bad` returns 404. Test `/export 7` and inspect the XLSX file. If enabled, check HLA 47 after ten minutes.
 
 For missing replies, workflow errors or empty charts, use [Troubleshooting](TROUBLESHOOTING.md).
