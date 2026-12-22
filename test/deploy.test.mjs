@@ -58,3 +58,12 @@ test('real workflows: every callee and the error handler are published before an
   // a library may only call libraries, or it would run before its callee is published
   for (const b of libs) for (const m of JSON.stringify(byBase[b].nodes).matchAll(/\{\{WF:([\w.-]+)\}\}/g)) if (m[1] !== b) assert.ok(libs.includes(m[1]), `${b} -> ${m[1]}`);
 });
+
+test('waitPublished: retries while n8n has not finished publishing, and only then', async () => {
+  const { waitPublished } = await import('../scripts/deploy.mjs');
+  const lag = () => new Error('PUT /workflows/x: HTTP 400 {"message":"The selected error workflow has no published version."}');
+  const run = async (failures, err) => { let n = 0; const r = await waitPublished(async () => { if (n++ < failures) throw err(); return 'ok'; }, { tries: 4, delayMs: 0 }).catch((e) => e.message); return [n, r]; };
+  assert.deepEqual(await run(2, lag), [3, 'ok']);
+  assert.deepEqual(await run(9, lag), [4, lag().message], 'gives up with n8n\'s own message');
+  assert.deepEqual(await run(9, () => new Error('HTTP 400 bad node')), [1, 'HTTP 400 bad node'], 'other errors are not retried');
+});
