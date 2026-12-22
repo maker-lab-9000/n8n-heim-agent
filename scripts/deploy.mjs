@@ -68,13 +68,24 @@ async function api(method, p, body) {
   return text ? JSON.parse(text) : {};
 }
 
+/** n8n publishes in the background: a workflow just activated can still count as unpublished for a moment.
+ *  Repeats the call while n8n refuses it for that reason (30 s by default); any other error is thrown at once. */
+export async function waitPublished(call, { tries = 31, delayMs = 1000 } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await call(); } catch (e) {
+      if (i >= tries || !/no published version|not published/i.test(e.message)) throw e;
+      await new Promise((done) => setTimeout(done, delayMs));
+    }
+  }
+}
+
 /** Publish the current version (n8n 2.x keeps running the last published one until then). */
 async function publish(id) {
-  await api('POST', `/workflows/${id}/activate`);
+  await waitPublished(() => api('POST', `/workflows/${id}/activate`));
   let w = await api('GET', `/workflows/${id}`);
   if (w.activeVersionId && w.versionId && w.activeVersionId !== w.versionId) {
     await api('POST', `/workflows/${id}/deactivate`);
-    await api('POST', `/workflows/${id}/activate`);
+    await waitPublished(() => api('POST', `/workflows/${id}/activate`));
     w = await api('GET', `/workflows/${id}`);
     if (w.activeVersionId && w.activeVersionId !== w.versionId) throw new Error(`workflow ${id}: published ${w.activeVersionId}, current ${w.versionId}`);
   }
@@ -166,7 +177,7 @@ async function main() {
     const { body, unresolved } = prepare(wf, { credsByName, idsByBase });
     if (unresolved.length) throw new Error(`${wf.name}: unresolved {{WF:${unresolved.join(', ')}}}`);
     if (!withErrorWf) delete body.settings.errorWorkflow;
-    await api('PUT', `/workflows/${idsByBase[base]}`, body);
+    await waitPublished(() => api('PUT', `/workflows/${idsByBase[base]}`, body));
   };
   const byBase = Object.fromEntries(wfs.map((x) => [x.base, x.wf]));
   for (const base of deployOrder(byBase)) {
