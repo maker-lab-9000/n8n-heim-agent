@@ -138,11 +138,11 @@ test('report in the dashboard format: compact Telegram message with the page lin
   const key = 'cd'.repeat(16);
   const [m] = (await runCode(code('Report'), { nodes, input: [{ json: { r: { page_key: key } } }] }))[0].json.messages;
   const x = m.payload.text;
-  assert.match(x, /<b>pool-a \+6pt\/3d ← batch writes ×2 · confidence medium<\/b>\n📊 <a href="https:\/\/[^"]+\/webhook\/hla-report\?k=cdcd/);
-  assert.match(x, /<pre>S HOST    COMPONENT\nW pve-lab pool-a\n  61\.0% \(\+6\.0pt\/3d\) ↘ \+0\.3pt\/d<\/pre>/);
+  assert.match(x, /<b>pool-a \+6pt\/3d ← batch writes ×2<\/b>\n\n📊 <a href="https:\/\/[^"]+\/webhook\/hla-report\?k=cdcd/);
+  assert.match(x, /🟠 <b>pve-lab · pool-a<\/b>\n61\.0% \(\+6\.0pt\/3d\) ↘ \+0\.3pt\/d\n/);
   assert.doesNotMatch(x, /Pool A/, 'OK rows only on the page');
-  assert.match(x, /<b>Root cause<\/b> · hypothesis · medium\npool growth ← batch staging ← import writes ×2\n✓ batch writes increased <i>E7<\/i>\n\? noisy/);
-  assert.match(x, /<b>Actions<\/b>\n1\. <i>gather P1<\/i> Find the noisy job\n2\. <i>fix P2<\/i> Limit parallel imports$/);
+  assert.match(x, /<b>🧭 Root cause · hypothesis<\/b>\n\n<b>pool growth ← batch staging ← import writes ×2<\/b>\n\n<b>✅ Evidence<\/b>\n\n• batch writes increased <i>E7<\/i>\n\n<b>❓ Still open<\/b>\n\n• noisy/);
+  assert.match(x, /<b>🛠 Next actions<\/b>\n\n1\. <b>Find the noisy job<\/b>\n<i>P1 · gather · risk: none<\/i>\n\n2\. <b>Limit parallel imports<\/b>\n<i>P2 · fix · risk: low, longer queue<\/i>\n\n<b>💬 Agent feedback<\/b>\n\n1 suggestion for/);
   assert.doesNotMatch(x, /Create a read-only/, 'steps live on the page');
 });
 

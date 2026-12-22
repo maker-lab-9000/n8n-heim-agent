@@ -105,7 +105,48 @@ test('needs: the header row and copied labels are dropped', () => {
 test('root cause: the explanation under the chain is kept', () => {
   const p = r.parseReport('## Summary\nx [E1]\n## Root cause\nType: hypothesis · Confidence: medium\nprobe timeouts ← relay\nBoth windows lost two probes in a row [E2].\nNeither reached the gateway [E3].\n+ gap in the access log [E3]\n');
   assert.equal(p.rc.statement, 'probe timeouts ← relay');
-  assert.equal(p.rc.detail, 'Both windows lost two probes in a row [E2]. Neither reached the gateway [E3].');
-  assert.equal(p.root_cause, 'probe timeouts ← relay\nBoth windows lost two probes in a row [E2]. Neither reached the gateway [E3].\n✓ gap in the access log');
+  assert.equal(p.rc.detail, 'Both windows lost two probes in a row [E2].\n\nNeither reached the gateway [E3].');
+  assert.equal(p.root_cause, 'probe timeouts ← relay\nBoth windows lost two probes in a row [E2].\n\nNeither reached the gateway [E3].\n✓ gap in the access log');
   assert.equal(r.parseReport('## Summary\nx\n## Root cause\nonly a chain\n').rc.detail, '');
+});
+
+const LONG = '## Summary\nprobe timeouts ← relay · confidence medium\n## Findings\nweb | proxy | 0 probe lines at 4 failures | warn | E8\nweb | auth | 85× failed, unknown client → wiki, last 17:55Z | warn | E4\nhub | logins | 3× failed, laptop → hub | info | E4\nweb | host | CPU 17% | ok | E2\n'
+  + '## Root cause\nType: hypothesis · Confidence: medium\n'
+  + 'The probe timed out at five checks in 7 d, and at each of those minutes the request appears in neither log, although both log it every 10 min otherwise [E7,E8]. The request therefore stops before the proxy, i.e. in the uplink or the relay [E6].\n'
+  + '+ 4× timeout [E7]\n? not verified: uplink state [E7]\nx ruled out: proxy fault [E8]\n'
+  + '## Timeline\n- 12-20 20:00Z + 20:10Z two timeouts [E7]\n- 12-22 16:39–18:19Z probe arrives [E8]\n'
+  + '## Actions\n- gather | P1 | Compare the next timeout | risk: none\n  1. note the minute\n  Check: both fail\n## Needs\nrelay log | no lines | enable it | faster\nuplink history | new | keep it | certain\n';
+
+test('root cause: a paragraph in place of the chain becomes the explanation, in paragraphs', () => {
+  const p = r.parseReport(LONG);
+  assert.equal(p.rc.statement, 'probe timeouts ← relay');
+  const parts = p.rc.detail.split('\n\n');
+  assert.equal(parts.length, 2);
+  assert.deepEqual(p.rc.items.map((i) => i.text), ['4× timeout', 'uplink state', 'proxy fault'], 'the heading says it already');
+  assert.match(parts[1], /^The request therefore stops before the proxy, i\.e\. in the uplink or the relay \[E6\]\.$/);
+});
+
+test('timeline: a second time or a range stays with the time', () => {
+  assert.deepEqual(r.parseReport(LONG).timeline.map((t) => [t.at, t.text]), [['12-20 20:00Z + 20:10Z', 'two timeouts'], ['12-22 16:39–18:19Z', 'probe arrives']]);
+});
+
+test('Telegram report: separate sections, a blank line between entries, logins apart, feedback only announced', () => {
+  const inv = { global: { telegram: { chat_id: 9 } }, entities: {} };
+  const text = (url) => r.renderReport(inv, { id: 3, code: 'INC-3', title: 'x' }, r.parseReport(LONG), { model: 'm', steps: 4, page_url: url })[0].payload.text;
+  const t = text('https://x.test/?k=1');
+  const heads = Array.from(t.matchAll(/^<b>(\S+ [A-Z][^<]*)<\/b>$/gm)).map((m) => m[1]);
+  assert.deepEqual(heads, ['🧭 Root cause · hypothesis', '✅ Evidence', '❓ Still open', '❌ Ruled out', '📋 Findings', '🔐 Failed logins', '🛠 Next actions', '💬 Agent feedback']);
+  assert.equal(t.split('probe timeouts ← relay').length, 2, 'the chain is not repeated');
+  assert.match(t, /every 10 min otherwise\.\n\nThe request/); // no evidence ids in the prose
+  assert.match(t, /❓ Still open<\/b>\n\n• uplink state/);
+  assert.match(t, /❌ Ruled out<\/b>\n\n• proxy fault/);
+  assert.match(t, /🟠 <b>web · proxy<\/b>\n0 probe lines at 4 failures\n\n<b>🔐 Failed logins<\/b>\n\n🟠 <b>web · auth<\/b>\n85× failed[^\n]*\n\n🔵 <b>hub · logins<\/b>/);
+  assert.match(t, /1\. <b>Compare the next timeout<\/b>\n<i>P1 · gather · risk: none<\/i>/);
+  assert.match(t, /2 suggestions .*full report/);
+  assert.doesNotMatch(t, /relay log|note the minute|<pre>|CPU 17%/);
+  const noPage = text('');
+  assert.match(noPage, /• relay log\n• uplink history/);
+  assert.match(noPage, /note the minute/);
+  const none = r.renderReport(inv, { id: 3, code: 'INC-3' }, r.parseReport(LONG.replace(/## Needs[\s\S]*/, '')), {})[0].payload.text;
+  assert.doesNotMatch(none, /Agent feedback/);
 });

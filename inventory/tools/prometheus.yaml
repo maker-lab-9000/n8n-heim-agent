@@ -78,11 +78,13 @@ functions:
       storage_change_gb: delta(pve_disk_usage_bytes{id=~"storage/.*"}[5m]) / 1e9
       guest_written_gb: increase(pve_disk_written_bytes_total[5m]) / 1e9 * on(id) group_left(name) pve_guest_info
   monitor_history:
-    description: History of the Uptime Kuma monitors that were below 100% in the last 7 days (their 24h uptime % over the range, from Home Assistant's Kuma sensors). A step down marks a failed check. Monitors down by design are left out.
+    description: History of the Uptime Kuma monitors that were below 100% in the last 7 days (24h uptime % and response time in ms per monitor over the range, from Home Assistant's Kuma sensors), plus the Internet check's response time. A step down in uptime marks a failed check, and the response time has a gap then. Monitors down by design are left out.
     mode: range
     default_range: 3d
     queries:
       uptime_24h_pct: 'hass_sensor_unit_percent{entity=~"sensor\\..+_uptime_1_day",entity!~"sensor\\.(desktop|lab)_.+"} and on(entity) (min_over_time(hass_sensor_unit_percent[7d]) < 100)'
+      response_ms: 'label_replace(hass_sensor_duration_ms{entity=~"sensor\\..+_response_time"},"monitor","$1","entity","(.+)_response_time") and on(monitor) label_replace(min_over_time(hass_sensor_unit_percent{entity=~"sensor\\..+_uptime_1_day",entity!~"sensor\\.(desktop|lab)_.+"}[7d]) < 100,"monitor","$1","entity","(.+)_uptime_1_day")'
+      internet_response_ms: 'hass_sensor_duration_ms{entity="sensor.internet_check_response_time"}'
   ha_entities:
     description: Home Assistant entities that became unavailable in the last 24h, those switching between available and unavailable, and all unavailable ones counted per group (first word of the entity id). Groups offline by design are left out.
     mode: instant
