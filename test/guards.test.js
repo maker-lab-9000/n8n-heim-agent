@@ -27,7 +27,7 @@ test('home assistant allowlist', () => {
   const ok = (p) => guardHaPath(p).ok;
   assert.equal(ok('/api/states/sensor.x'), true);
   assert.equal(ok('/api/states'), true);
-  assert.equal(ok('/api/error_log'), true);
+  assert.equal(ok('/api/error_log'), false);
   assert.equal(ok('/api/config'), true);
   assert.equal(ok('/api/logbook/2026-12-07T08:00:00Z?end_time=2026-12-07T10:00:00Z'), true);
   assert.equal(ok('/api/history/period/2026-12-07T08:00:00Z?filter_entity_id=sensor.x&minimal_response'), true);

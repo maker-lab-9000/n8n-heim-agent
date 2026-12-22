@@ -10,6 +10,20 @@ const FINISH = 'SELECT agent_finish_investigation($1::jsonb) AS r;';
 
 const fromAI = (name, desc, dflt = '') => `={{ $fromAI('${name}', ${JSON.stringify(desc).replace(/'/g, "\\'")}, 'string', '${dflt}') }}`;
 
+// Extra arguments are flat, named strings. One "JSON object" argument made models send an object, which n8n's
+// string schema rejects ("Expected string, received object") before HLA 30 even runs.
+const EXTRA_ARGS = {
+  home_assistant: { entity_id: 'One entity, e.g. sensor.cpu_temp. Otherwise empty.', domain: 'states only: a domain filter, e.g. light. Otherwise empty.',
+    state: 'states only: a state filter, e.g. unavailable. Otherwise empty.' },
+  proxmox: { device: 'disk_smart only: the kernel device, e.g. sda. Otherwise empty.', upid: 'task_log only: the upid from recent_tasks. Otherwise empty.' },
+};
+/** HLA 30 gets them as JSON, or '' when none is given (what the baseline sends, so a repeated call is recognised). */
+function extraArgs(name) {
+  const pairs = Object.entries(EXTRA_ARGS[name] || {}).map(([k, desc]) => `['${k}', ${fromAI(k, desc).slice(4, -3)}]`);
+  if (!pairs.length) return '';
+  return `={{ [[${pairs.join(', ')}].filter((p) => p[1])].map((a) => (a.length ? JSON.stringify(Object.fromEntries(a)) : ''))[0] }}`;
+}
+
 function tool(inv, name, x, y) {
   const value = {
     tool: name,
@@ -18,7 +32,7 @@ function tool(inv, name, x, y) {
     range: fromAI('range', 'Lookback like 30m, 6h, 2d. Empty = the function default.'),
     query: fromAI('query', 'Only for promql/logql/discover_metrics/logs_around: the PromQL/LogQL expression or the metric-name substring. Otherwise empty.'),
     at: fromAI('at', 'Only for logs_around: ISO-8601 time to center on. Otherwise empty.'),
-    args: fromAI('args', 'Optional JSON object with extra arguments, e.g. {"entity_id":"sensor.cpu"} or {"device":"sda"}. Otherwise empty.'),
+    args: extraArgs(name),
     investigation_id: "={{ $('Start').first().json.r.investigation_id }}",
     cloud: true,
     phase: 'agent',

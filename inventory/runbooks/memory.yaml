@@ -6,6 +6,7 @@ baseline:
   - {tool: prometheus, function: top_containers}
   - {tool: loki, function: oom_events, range: 24h}
   - {tool: prometheus, function: top_guests, target: hypervisor}
+  - {tool: loki, function: failed_logins, range: 24h}
 hints:
   - Judge pressure by MemAvailable, swap growth, PSI and OOM kills - never by raw used % (page cache).
   - The daily 'Memory used' row is 100 - MemAvailable% (cache excluded); only the Proxmox per-guest memory counts cache.

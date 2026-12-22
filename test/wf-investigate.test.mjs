@@ -354,3 +354,33 @@ test('requested model: Finish records the chain that ran (agent) or the Writer c
   f = (await runCode(code('Finish'), { nodes, input: nodes.Writer }))[0].json;
   assert.equal(f.p.model, 'claude-sonnet-5-5 → qwen3-8b (written without tools: Max iterations (18) reached.)');
 });
+
+test('tools take their extra arguments as named strings, never as a JSON object', () => {
+  const val = (t) => node(wf, t).parameters.workflowInputs.value;
+  const ALL = /\$fromAI\('(\w+)'/g;
+  const names = (t) => Array.from(JSON.stringify(val(t)).matchAll(ALL)).map((m) => m[1]);
+  for (const t of ['prometheus', 'loki', 'proxmox', 'home_assistant', 'kuma']) {
+    assert.equal(names(t).includes('args'), false, t);
+    assert.doesNotMatch(node(wf, t).parameters.description, /args\./, t);
+  }
+  assert.deepEqual(names('home_assistant').filter((x) => !names('loki').includes(x)), ['entity_id', 'domain', 'state']);
+  assert.deepEqual(names('proxmox').filter((x) => !names('loki').includes(x)), ['device', 'upid']);
+  // the expression HLA 30 receives: '' when nothing is given (as the baseline sends), else JSON
+  const run = (t, given) => new Function('$fromAI', `return ${val(t).args.slice(3, -2)}`)((k, d, ty, dflt) => given[k] ?? dflt);
+  assert.equal(run('home_assistant', {}), '');
+  assert.equal(run('home_assistant', { domain: 'light', state: 'unavailable' }), '{"domain":"light","state":"unavailable"}');
+  assert.equal(run('proxmox', { device: 'sda' }), '{"device":"sda"}');
+  assert.equal(val('loki').args, '');
+  // n8n ends an expression at the first }}
+  assert.equal(val('home_assistant').args.slice(0, -2).includes('}}'), false);
+});
+
+test('every investigation collects failed logins and is told to report them', async () => {
+  for (const [name, rb] of Object.entries(inv.runbooks)) assert.ok(rb.baseline.some((b) => b.function === 'failed_logins'), name);
+  const { calls, prompt } = await upToPrompt({ target: 'inc-0004' });
+  assert.ok(calls.some((c) => c.json.function === 'failed_logins'));
+  const text = JSON.stringify(prompt[0].json);
+  assert.match(text, /\[FAILED LOGINS\]/);
+  assert.match(text, /never leave them out/i);
+  assert.match(text, /this agent's own calls/i);
+});

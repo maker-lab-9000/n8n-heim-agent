@@ -6,6 +6,7 @@ baseline:
   - {tool: prometheus, function: top_guests, target: hypervisor}
   - {tool: prometheus, function: top_containers}
   - {tool: proxmox, function: recent_tasks, target: hypervisor}
+  - {tool: loki, function: failed_logins, range: 24h}
 hints:
   - Separate guest CPU from host CPU - a guest can be starved by a noisy neighbour on the host.
   - High iowait with moderate CPU points at storage, not compute.

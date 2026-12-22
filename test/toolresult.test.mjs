@@ -137,3 +137,23 @@ test('home assistant states by state: a long list keeps its groups whole and lis
   assert.equal(d.states[0].entity_id, 'sensor.dev5_some_long_entity_name_299', 'newest first');
   assert.ok(out.text.indexOf('"groups":[') < out.text.indexOf('"states":['));
 });
+
+test('failed_logins: document service lines keep source and count but not their text for cloud models', () => {
+  const plan = planToolCall(inv, { tool: 'loki', function: 'failed_logins' }, NOW);
+  const ns = (s) => String(s) + '000000000';
+  const resp = { logs: { status: 'success', data: { result: [
+    { stream: { host: 'worker-vm', container_name: 'wiki-app-1' }, values: [[ns(T - 10), 'Login failed for user secretname']] },
+    { stream: { host: 'pve-lab', unit: 'pvedaemon.service' }, values: [[ns(T - 20), 'authentication failure; user=root@pam']] }] } } };
+  const d = JSON.parse(summarizeToolResult(inv, plan.meta, resp, { cloud: true }).text);
+  const by = (s) => d.patterns.find((p) => p.source.includes(s));
+  assert.match(by('wiki').example, /removed/);
+  assert.equal(by('wiki').count, 1);
+  assert.match(by('pvedaemon').example, /authentication failure/);
+  assert.match(summarizeToolResult(inv, plan.meta, resp, { cloud: false }).text, /secretname/);
+});
+
+test('failed_logins: no match is said plainly, without the selector hint', () => {
+  const plan = planToolCall(inv, { tool: 'loki', function: 'failed_logins' }, NOW);
+  const d = JSON.parse(summarizeToolResult(inv, plan.meta, { logs: { status: 'success', data: { result: [] } } }, {}).text);
+  assert.equal(d.hint, 'No failed logins in this range.');
+});

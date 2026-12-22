@@ -31,7 +31,7 @@ Each directory needs `global.yaml`, `policies.yaml` and entities. Hosts, service
 | Key | Purpose and example |
 |---|---|
 | environment.name, hypervisor | Required lab name and root entity ID, e.g. lab-example and pve-lab |
-| environment.timezone, summary | Required IANA zone such as UTC and short system-prompt context. Keep it under about 500 tokens. |
+| environment.timezone, summary | Required IANA zone such as UTC and short system-prompt context. Keep it under about 500 tokens. Name the clients you log in from and errors that are expected (for example a monitor that treats a 404 as up): every investigation reports failed logins, and known clients are graded as info. |
 | environment.lan_cidr | Descriptive subnet such as 192.0.2.0/24. Redaction uses built-in IP ranges. |
 | alert_rules_file | Relative path from the inventory, e.g. rules/alerts.yaml. Checks rule qids. A missing file produces a warning. |
 | credentials | Required mapping of integration keys to exact n8n names such as `postgres: Agent Postgres`. See the [credential table](INSTALLATION.md#5-create-credentials-in-n8n) for all keys and types. |
@@ -120,4 +120,4 @@ Add a YAML object or an `entities:` list under hosts, services or storage. See [
 
 [Tools](../inventory/tools) require tool and functions. Use prometheus, loki, proxmox, home_assistant or kuma. A tool description is optional. Every named function needs a description. Optional requires lists target variables such as instance. Use query, named queries or path templates with placeholders such as `${instance}`. Choose mode instant, range (default), patterns, lines, metric, alerts or discover. default_range falls back to 1h. limit sets raw log count, capped at 5000. Pattern grouping requests five times the base limit by default.
 
-[Runbooks](../inventory/runbooks) require id, categories and baseline. Optional title and hints describe checks. Baseline entries require tool and function. Set target to subject (default), guest, parent, hypervisor or dependencies. Optional range overrides the function default, e.g. 6h. args passes a parameter map such as `{domain: sensor}`. Keep [prompt](../inventory/prompts) sections aligned with the [report parsers](ARCHITECTURE.md).
+[Runbooks](../inventory/runbooks) require id, categories and baseline. Optional title and hints describe checks. Baseline entries require tool and function. Set target to subject (default), guest, parent, hypervisor or dependencies. Optional range overrides the function default, e.g. 6h. args passes a parameter map such as `{domain: sensor}`. Keep [prompt](../inventory/prompts) sections aligned with the [report parsers](ARCHITECTURE.md). Every shipped runbook ends with `loki failed_logins`, so each report lists the failed logins of the last 24 hours; remove that line from a runbook to leave them out.

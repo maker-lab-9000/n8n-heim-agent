@@ -7,6 +7,7 @@ baseline:
   - {tool: prometheus, function: systemd_units, target: guest}
   - {tool: loki, function: recent_errors, range: 1h}
   - {tool: prometheus, function: host_health, target: hypervisor, range: 1h}
+  - {tool: loki, function: failed_logins, range: 24h}
 hints:
   - Check the dependency chain bottom-up - host, guest, runtime, dependencies, the service itself.
   - Several services down at once points at the host, storage, DNS (resolver) or the network.

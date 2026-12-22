@@ -96,3 +96,8 @@ test('escapeHtml escapes quotes, so a value cannot leave an href attribute (Code
   assert.equal(r.escapeHtml(`a"b'c<d>&`), 'a&quot;b&#39;c&lt;d&gt;&amp;');
   assert.equal(r.pageLink('https://x.test/?q="><b>'), '📊 <a href="https://x.test/?q=&quot;&gt;&lt;b&gt;">Full report</a>');
 });
+
+test('needs: the header row and copied labels are dropped', () => {
+  const p = r.parseReport('## Summary\nx [E1]\n## Needs\nneed | why | how | gain\n**need: per-guest usage** | why: all zero | how to provide it: add exporter | gain: names the writer\nlogs | a how: b | c | d\n');
+  assert.deepEqual(p.needs, [{ need: 'per-guest usage', why: 'all zero', how: 'add exporter', gain: 'names the writer' }, { need: 'logs', why: 'a how: b', how: 'c', gain: 'd' }]);
+});

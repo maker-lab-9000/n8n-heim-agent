@@ -80,3 +80,10 @@ test('clip keeps JSON under the budget with a marker', () => {
   assert.equal(out.length <= 40, true);
   assert.match(out, /truncated/);
 });
+
+test('a spike says when it peaked', () => {
+  const st = s.seriesStats([1, 1, 1, 50, 1, 1, 1, 1].map((v, i) => [1000 + i * 60, String(v)]));
+  assert.equal(st.trend, 'spike');
+  assert.equal(st.max_at, '1970-01-01T00:19:40Z');
+  assert.equal(s.seriesStats([[1, '1'], [2, '1'], [3, '1'], [4, '1']]).max_at, undefined);
+});
