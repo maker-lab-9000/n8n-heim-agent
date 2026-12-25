@@ -36,7 +36,7 @@ Common commands include `/status`, `/alerts`, `/show INC-0042`, `/history wiki`,
 
 An optional `@model` before the target picks the investigation model from `models.investigator.choices`; without one the first choice runs. An unknown name starts nothing and the reply lists the choices; `/models` lists them with the fallbacks. In HLA 20 an n8n Model Selector (`Model router`) feeds the agent the chosen model and the first cloud entry of `fallback` is the agent's fallback. When the agent leaves no report, the Writer drafts one from the evidence without tools, with that fallback and then `local`, at most 5 minutes each. The request is stored with the investigation ([migration 008](../sql/008_model_requested.sql)), so a queued one resumes on it. A queued investigation whose predecessor crashed starts when its incident is asked for again.
 
-**Dig deeper** and **Investigate deeper** ask which of the `choices` to use; with one choice they start at once. The investigator and the Writer get the incident's last complete report (up to 12,000 characters), with instructions to confirm or refute it using new evidence. A queued run gets it too.
+The **Investigate**, **Dig deeper** and **Investigate deeper** buttons ask which of the `choices` to use; with one choice they start at once. Automatic investigations and a typed `/investigate` without `@model` use the first. For the two deeper buttons, the investigator and the Writer get the incident's last complete report (up to 12,000 characters), with instructions to confirm or refute it using new evidence. A queued run gets it too.
 
 ### The incident card
 
