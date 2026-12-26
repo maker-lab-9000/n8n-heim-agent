@@ -52,11 +52,11 @@ test('telegram poller: commands and buttons are routed; strangers ignored; bad t
   nodes.Route = await runCode(c('Route'), { nodes, input: [{ json: { statusCode: 200, data: JSON.stringify(body) } }] });
   assert.equal(nodes.Route[0].json.next_offset, 15);
   const acts = (await runCode(c('Actions'), { nodes })).map((i) => i.json);
-  assert.deepEqual(acts.map((a) => [a.type, a.route]), [['status', 0], ['investigate', 1], ['unauthorized', 0], ['investigate', 1], ['ack', 0], ['feedback', 2]]);
+  assert.deepEqual(acts.map((a) => [a.type, a.route]), [['status', 0], ['investigate', 1], ['unauthorized', 0], ['choose_model', 0], ['feedback', 2]]);
   assert.equal(acts[1].range, '2h');
-  assert.equal(acts[5].value, 'no');
-  const fmt = await runCode(c('Format'), { nodes, input: [{ json: { a: acts[0], r: { incidents: [], firing: 0 } } }, { json: { a: acts[2], r: {} } }, { json: { a: acts[4], r: {} } }] });
-  assert.deepEqual(fmt[0].json.messages.map((m) => m.method), ['sendMessage', 'answerCallbackQuery']);
+  assert.equal(acts[4].value, 'no');
+  const fmt = await runCode(c('Format'), { nodes, input: [{ json: { a: acts[0], r: { incidents: [], firing: 0 } } }, { json: { a: acts[2], r: {} } }, { json: { a: acts[3], r: {} } }] });
+  assert.deepEqual(fmt[0].json.messages.map((m) => m.method), ['sendMessage', 'answerCallbackQuery', 'sendMessage']);
   assert.deepEqual(await runCode(c('Route'), { nodes, input: [{ json: { statusCode: 200, data: '{"ok":true,"result":[]}' } }] }), []);
   await assert.rejects(runCode(c('Route'), { nodes, input: [{ json: { statusCode: 401, data: '{"ok":false,"error_code":401,"description":"Unauthorized"}' } }] }), /rejected the bot token/);
 });
@@ -108,12 +108,13 @@ test('HLA 41: resolving through the dialog edits the incident card to Resolved',
   assert.deepEqual(w.connections.Save.main[0].map((c) => c.node), ['Card']);
 });
 
-test('telegram poller: Dig deeper asks for the model when there is a choice, then runs with it', async () => {
-  const go = async (investigator, data) => {
+test('telegram poller: Investigate and Dig deeper ask for the model when there is a choice, then run with it', async () => {
+  const go = async (investigator, data, text) => {
     const i2 = JSON.parse(JSON.stringify(inv)); i2.global.models.investigator = investigator;
     const w = renderWorkflow(await loadSource(path.join(root, 'workflows/02-telegram-poller.mjs'), i2), i2, '02').workflow;
     const nodes = { Config: [{ json: { inventory: i2 } }] };
-    const upd = { update_id: 1, callback_query: { id: 'cb', from: { id: 7 }, message: { message_id: 3, chat: { id: 100 } }, data } };
+    const upd = text ? { update_id: 1, message: { message_id: 3, from: { id: 7 }, chat: { id: 100 }, text } }
+      : { update_id: 1, callback_query: { id: 'cb', from: { id: 7 }, message: { message_id: 3, chat: { id: 100 } }, data } };
     nodes.Route = await runCode(node(w, 'Route').parameters.jsCode, { nodes, input: [{ json: { statusCode: 200, data: JSON.stringify({ ok: true, result: [upd] }) } }] });
     return (await runCode(node(w, 'Actions').parameters.jsCode, { nodes })).map((i) => i.json);
   };
@@ -121,6 +122,12 @@ test('telegram poller: Dig deeper asks for the model when there is a choice, the
   assert.deepEqual((await go(two, 'deep|INC-0004|')).map((a) => [a.type, a.route, a.ref]), [['choose_deeper', 0, 'INC-0004']]);
   const run = await go(two, 'deep|INC-0004|mistral');
   assert.deepEqual(run.map((a) => [a.type, a.route, a.model]), [['investigate_deeper', 1, 'mistral'], ['ack', 0, undefined]]);
-  assert.deepEqual(run[1].picked, { ref: 'INC-0004', model: 'mistral' });
+  assert.deepEqual(run[1].picked, { ref: 'INC-0004', model: 'mistral', deeper: true });
+  assert.deepEqual((await go(two, 'inv|INC-0004|')).map((a) => [a.type, a.route, a.ref]), [['choose_model', 0, 'INC-0004']]);
+  const first = await go(two, 'inv|INC-0004|mistral');
+  assert.deepEqual(first.map((a) => [a.type, a.route, a.model]), [['investigate', 1, 'mistral'], ['ack', 0, undefined]]);
+  assert.deepEqual(first[1].picked, { ref: 'INC-0004', model: 'mistral', deeper: false });
+  assert.deepEqual((await go(two, null, '/investigate INC-0004')).map((a) => [a.type, a.route]), [['investigate', 1]], 'a typed command keeps the default: @model picks another');
+  assert.deepEqual((await go({ choices: ['deepseek'] }, 'inv|INC-0004|')).map((a) => [a.type, a.route]), [['investigate', 1], ['ack', 0]], 'one model: starts at once');
   assert.deepEqual((await go({ choices: ['deepseek'] }, 'deep|INC-0004|')).map((a) => [a.type, a.route]), [['investigate_deeper', 1], ['ack', 0]], 'one model: starts at once');
 });
