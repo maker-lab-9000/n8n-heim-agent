@@ -95,6 +95,7 @@ Add a YAML object or an `entities:` list under hosts, services or storage. See [
 |---|---|
 | id, kind | Required unique lowercase ID matching `^[a-z0-9][a-z0-9._-]*$` and node, vm, lxc, service, storage or external |
 | title, short, description | Display text, table name up to seven characters (defaults to ID) and context text, e.g. Wiki, wiki, Internal documentation |
+| display_name | Name in the daily report, up to 14 characters, e.g. IoT-Hub. Defaults to short, else the ID. The report also uses it where the model wrote the ID or the short name. |
 | parent, depends_on, storage | Placement ID and lists of dependency and storage IDs, e.g. worker-vm, [wiki-db], [pool-a] |
 | lifecycle, criticality | active (default), maintenance or disabled. Criticality low, medium (default), high or critical. |
 | runtime, vmid | docker, systemd, ha-addon, bare or other. Integer guest ID from Proxmox, e.g. 401. |

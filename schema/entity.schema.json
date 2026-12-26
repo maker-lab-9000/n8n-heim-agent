@@ -10,6 +10,7 @@
     "kind": { "enum": ["node", "vm", "lxc", "service", "storage", "external"] },
     "title": { "type": "string" },
     "short": { "type": "string", "maxLength": 7, "description": "Name in Telegram tables (7 characters); default: the id" },
+    "display_name": { "type": "string", "maxLength": 14, "description": "Name in the daily report; default: short, else the id" },
     "description": { "type": "string" },
     "parent": { "type": "string" },
     "lifecycle": { "enum": ["active", "maintenance", "disabled"], "default": "active" },
