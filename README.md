@@ -1,4 +1,4 @@
-# n8n Homelab Agent (HLA)
+# n8n HEIM Agent (Homelab Event and Incident Monitor)
 
 [![CI](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/ci.yml)
 [![Security](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/maker-lab-9000/n8n-heim-agent/actions/workflows/security.yml)
