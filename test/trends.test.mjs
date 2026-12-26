@@ -161,12 +161,12 @@ test('renderTrends: the compact daily message', () => {
     '<b>1 critical · 2 warnings</b>',
     '',
     '<b>Active findings</b>',
-    '<pre>🔴 ' + 'CPU temperature'.padEnd(27) + '90.4°C',
-    '🟠 ' + 'Pool-a'.padEnd(28) + '81.8%',
+    '<pre>🔴 ' + 'pve-lab CPU temperature'.padEnd(27) + '90.4°C',
+    '🟠 ' + 'pve-lab Pool-a'.padEnd(28) + '81.8%',
     '🟠 ' + 'Cache root'.padEnd(28) + '60.7%</pre>',
     '',
     '<b>Trends · 3 days</b>',
-    'Pool-a · ~9 days to full',
+    'pve-lab Pool-a · ~9 days to full',
     'worker-vm Scraper · 84% → 0.0%',
     '',
     '<b>System checks</b>',
@@ -183,13 +183,9 @@ test('renderTrends: the compact daily message', () => {
 });
 
 // The analyst returns host and label separately; the message has no host column, so the label must say which machine.
-test('renderTrends: a finding or trend that several hosts could have names its host', () => {
+test('renderTrends: every finding and trend names its host, once', () => {
   const payload = { generatedAt: '2026-12-16T09:55:00Z', windowDays: 3, counts: { warn: 1 }, categories: {
-    Memory: [row({ host: 'web', label: 'Swap used', unit: '%', current: 32.9, flag: 'warn' }), row({ host: 'pve-lab', label: 'Swap used', unit: '%', current: 4 })],
-    Network: [row({ host: 'web', label: 'Network RX', name: 'ens18', unit: 'B/s', current: 5 }), row({ host: 'worker-vm', label: 'Network RX', name: 'eth9', unit: 'B/s', current: 5 })],
-    Temperature: [row({ host: 'pve-lab', label: 'Chip temp', name: 'k10temp', unit: '°C', current: 70 })],
-    Disk: [row({ host: 'web', label: 'Filesystem used', name: '/', unit: '%', current: 81 }), row({ host: 'worker-vm', label: 'Filesystem used', name: '/', unit: '%', current: 20 })],
-    Proxmox: [row({ host: 'pve-lab', label: 'Pool used', name: 'pool-a', unit: '%', current: 73.9 }), row({ host: 'pve-lab', label: 'Pool used', name: 'pool-b', unit: '%', current: 74 })] } };
+    Memory: [row({ host: 'web', label: 'Swap used', unit: '%', current: 32.9, flag: 'warn' })] } };
   const f = (host, component, label) => ({ host, component, label, value: '50.0%', finding: 'x', severity: 'warn' });
   const a = { overallHealth: 'warning', headline: 'x', findings: [], categories: {},
     rows: [f('web', 'Swap used', 'Swap usage'), f('web', 'swap', 'Swap'), f('web', 'Network RX ens18', 'Network RX'), f('web', 'Filesystem used /', 'Root filesystem'),
@@ -201,10 +197,10 @@ test('renderTrends: a finding or trend that several hosts could have names its h
   const x = t.renderTrends(inv, a, payload, {})[0].payload.text;
   const u = inv.entities.web.short || 'web';
   assert.deepEqual(preOf(x).map((l) => l.slice(3).replace(/\s+50\.0%$/, '')),
-    [`${u} Swap usage`, `${u} Swap`, `${u} Network RX`, `${u} Root filesystem`, 'pool-a', 'CPU temperature', 'worker-vm CPU', 'Web memory']);
+    [`${u} Swap usage`, `${u} Swap`, `${u} Network RX`, `${u} Root filesystem`, 'pve-lab pool-a', 'pve-lab CPU temperature', 'worker-vm CPU', 'Web memory']);
   for (const l of preOf(x)) assert.ok(cells(l) <= 36, l);
   assert.match(x, /^worker-vm Swap usage · 1\.0% → 9\.0%$/m);
-  assert.match(x, /^pool-b pool · 71% → 74%$/m);
+  assert.match(x, /^pve-lab pool-b pool · 71% → 74%$/m);
   assert.doesNotMatch(x, /Swap usage · 20%/, 'a trend that is already a finding is not repeated');
 });
 
