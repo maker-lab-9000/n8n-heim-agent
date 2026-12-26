@@ -34,3 +34,18 @@ test('schema: models.investigator takes choices and fallback, or the old chain; 
   assert.equal(ok({ choices: [] }), false);
   assert.equal(ok({ fallback: ['claude'] }), false);
 });
+
+test('an alert whose qid has no category is a warning, not an error: the agent files it under other', async (t) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hla-inv-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(path.join(root, 'examples/minimal'), dir, { recursive: true });
+  fs.appendFileSync(path.join(dir, 'global.yaml'), '\nalert_rules_file: alerts.yml\n');
+  const rule = (alert, qid) => `      - {alert: ${alert}, expr: up == 0, labels: {qid: ${qid}}}\n`;
+  fs.writeFileSync(path.join(dir, 'alerts.yml'), `groups:\n  - name: a\n    rules:\n${rule('Busy', 'cpu_busy')}${rule('NewFailed', 'brand_new')}${rule('NewStale', 'brand_new')}`);
+  const r = loadInventory(dir);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.warnings, ['alert NewFailed: qid "brand_new" has no category in qids.yaml; its incidents go under "other"']);
+  assert.ok(r.inventory);
+});

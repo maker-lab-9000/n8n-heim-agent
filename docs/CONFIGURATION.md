@@ -33,7 +33,7 @@ Each directory needs `global.yaml`, `policies.yaml` and entities. Hosts, service
 | environment.name, hypervisor | Required lab name and root entity ID, e.g. lab-example and pve-lab |
 | environment.timezone, summary | Required IANA zone such as UTC and short system-prompt context. Keep it under about 500 tokens. Name the clients you log in from and errors that are expected (for example a monitor that treats a 404 as up): every investigation reports failed logins, and known clients are graded as info. |
 | environment.lan_cidr | Descriptive subnet such as 192.0.2.0/24. Redaction uses built-in IP ranges. |
-| alert_rules_file | Relative path from the inventory, e.g. rules/alerts.yaml. Checks rule qids. A missing file produces a warning. |
+| alert_rules_file | Relative path from the inventory, e.g. rules/alerts.yaml. A rule qid without a category, or a missing file, produces a warning; incidents of such a qid go under `other`. |
 | credentials | Required mapping of integration keys to exact n8n names such as `postgres: Agent Postgres`. See the [credential table](INSTALLATION.md#5-create-credentials-in-n8n) for all keys and types. |
 | telegram.chat_id, allowed_user_ids | Required destination and list of permitted senders, e.g. 123456789 and [123456789]. Use integers or strings from getUpdates. |
 | telegram.allowed_chat_ids | Additional permitted chat IDs, e.g. [-1001234567890]. Both chat and user must match. |

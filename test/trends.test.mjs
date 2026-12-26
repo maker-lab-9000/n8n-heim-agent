@@ -161,13 +161,13 @@ test('renderTrends: the compact daily message', () => {
     '<b>1 critical · 2 warnings</b>',
     '',
     '<b>Active findings</b>',
-    '<pre>🔴 ' + 'CPU temperature'.padEnd(27) + '90.4°C',
-    '🟠 ' + 'Pool-a'.padEnd(28) + '81.8%',
+    '<pre>🔴 ' + 'pve-lab CPU temperature'.padEnd(27) + '90.4°C',
+    '🟠 ' + 'pve-lab Pool-a'.padEnd(28) + '81.8%',
     '🟠 ' + 'Cache root'.padEnd(28) + '60.7%</pre>',
     '',
     '<b>Trends · 3 days</b>',
-    'Pool-a · ~9 days to full',
-    'Scraper · 84% → 0.0%',
+    'pve-lab Pool-a · ~9 days to full',
+    'worker-vm Scraper · 84% → 0.0%',
     '',
     '<b>System checks</b>',
     '🟢 CPU · Memory',
@@ -182,12 +182,34 @@ test('renderTrends: the compact daily message', () => {
   for (const l of preOf(ms[0].payload.text)) assert.ok(cells(l) <= 36, l);
 });
 
+// The analyst returns host and label separately; the message has no host column, so the label must say which machine.
+test('renderTrends: every finding and trend names its host, once', () => {
+  const payload = { generatedAt: '2026-12-16T09:55:00Z', windowDays: 3, counts: { warn: 1 }, categories: {
+    Memory: [row({ host: 'web', label: 'Swap used', unit: '%', current: 32.9, flag: 'warn' })] } };
+  const f = (host, component, label) => ({ host, component, label, value: '50.0%', finding: 'x', severity: 'warn' });
+  const a = { overallHealth: 'warning', headline: 'x', findings: [], categories: {},
+    rows: [f('web', 'Swap used', 'Swap usage'), f('web', 'swap', 'Swap'), f('web', 'Network RX ens18', 'Network RX'), f('web', 'Filesystem used /', 'Root filesystem'),
+      f('pve-lab', 'Pool used pool-a', 'pool-a'), f('pve-lab', 'k10temp', 'CPU temperature'),
+      f('worker-vm', 'CPU busy', 'worker-vm CPU'), f('web', 'Memory used', 'Web memory')],
+    changes: [{ host: 'worker-vm', metric: 'Swap used', label: 'Swap usage', from: 1, to: 9, unit: '%' },
+      { host: 'pve-lab', metric: 'Pool used pool-b', label: 'pool-b pool', from: 71, to: 74, unit: '%' },
+      { host: 'web', metric: 'Swap used', label: 'Swap usage', from: 20, to: 33, unit: '%' }] };
+  const x = t.renderTrends(inv, a, payload, {})[0].payload.text;
+  const u = inv.entities.web.short || 'web';
+  assert.deepEqual(preOf(x).map((l) => l.slice(3).replace(/\s+50\.0%$/, '')),
+    [`${u} Swap usage`, `${u} Swap`, `${u} Network RX`, `${u} Root filesystem`, 'pve-lab pool-a', 'pve-lab CPU temperature', 'worker-vm CPU', 'Web memory']);
+  for (const l of preOf(x)) assert.ok(cells(l) <= 36, l);
+  assert.match(x, /^worker-vm Swap usage · 1\.0% → 9\.0%$/m);
+  assert.match(x, /^pve-lab pool-b pool · 71% → 74%$/m);
+  assert.doesNotMatch(x, /Swap usage · 20%/, 'a trend that is already a finding is not repeated');
+});
+
 test('renderTrends: no C/W/I letters, each finding once, at most 8 findings and 4 trends', () => {
   const rows = Array.from({ length: 10 }, (_, k) => ({ host: 'web', component: `c${k}`, label: `Thing ${k}`, value: `${k}%`, finding: 'x', severity: 'warn' }));
   const changes = Array.from({ length: 6 }, (_, k) => ({ host: 'web', metric: `m${k}`, label: `Move ${k}`, from: 1, to: 9, unit: '%' }));
   const x = t.renderTrends(inv, Object.assign({}, DAILY.a, { rows, changes }), DAILY.payload, {})[0].payload.text;
-  assert.equal((x.match(/🟠 Thing/g) || []).length, 8);
-  assert.equal((x.match(/^Move /gm) || []).length, 4);
+  assert.equal((x.match(/🟠 web Thing/g) || []).length, 8);
+  assert.equal((x.match(/^web Move /gm) || []).length, 4);
   assert.match(x, /<b>0 critical · 10 warnings<\/b>/);
   assert.doesNotMatch(x, /^[CWI] /m);
 });
