@@ -111,7 +111,7 @@ export function loadInventory(dir) {
         const q = r.labels && r.labels.qid;
         if (!r.alert || !q || seen.has(q)) continue;
         seen.add(q);
-        if (!knownQid(src.qids, src.queries, q)) res.errors.push(`alert ${r.alert}: qid "${q}" has no category in qids.yaml`);
+        if (!knownQid(src.qids, src.queries, q)) warnings.push(`alert ${r.alert}: qid "${q}" has no category in qids.yaml; its incidents go under "other"`);
       }
     }
   }

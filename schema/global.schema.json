@@ -157,7 +157,7 @@
       "type": "object", "additionalProperties": false,
       "properties": { "log_max_age_minutes": { "type": "integer" }, "heartbeat_tag": { "type": "string" } }
     },
-    "alert_rules_file": { "type": "string", "description": "optional path to a Prometheus rules file; build checks every qid has a category" }
+    "alert_rules_file": { "type": "string", "description": "optional path to a Prometheus rules file; build warns about a qid without a category" }
   },
   "$defs": {
     "route": {
