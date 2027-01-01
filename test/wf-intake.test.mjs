@@ -42,14 +42,15 @@ test('alertmanager webhook -> incident manager -> one card with buttons', async 
 });
 
 test('telegram poller: commands and buttons are routed; strangers ignored; bad token throws', async () => {
-  const w = await load('02-telegram-poller.mjs');
+  const w = await load('05-telegram-updates.mjs');
   const c = (n) => node(w, n).parameters.jsCode;
   const upd = (id, text, from = 7) => ({ update_id: id, message: { message_id: id, from: { id: from }, chat: { id: 100 }, text } });
   const body = { ok: true, result: [upd(10, '/status'), upd(11, '/investigate wiki 2h'), upd(12, '/status', 9),
     { update_id: 13, callback_query: { id: 'cb', from: { id: 7 }, message: { message_id: 3, chat: { id: 100 } }, data: encodeCallback('inv', 'INC-0004') } },
     { update_id: 14, callback_query: { id: 'cb2', from: { id: 7 }, message: { message_id: 4, chat: { id: 100 } }, data: encodeCallback('fb', 'INC-0004', 'fp:no') } }] };
   const nodes = { Config };
-  nodes.Route = await runCode(c('Route'), { nodes, input: [{ json: { statusCode: 200, data: JSON.stringify(body) } }] });
+  nodes['When called'] = [{ json: { data: JSON.stringify(body) } }];
+  nodes.Route = await runCode(c('Route'), { nodes, input: Config });
   assert.equal(nodes.Route[0].json.next_offset, 15);
   const acts = (await runCode(c('Actions'), { nodes })).map((i) => i.json);
   assert.deepEqual(acts.map((a) => [a.type, a.route]), [['status', 0], ['investigate', 1], ['unauthorized', 0], ['choose_model', 0], ['feedback', 2]]);
@@ -57,8 +58,32 @@ test('telegram poller: commands and buttons are routed; strangers ignored; bad t
   assert.equal(acts[4].value, 'no');
   const fmt = await runCode(c('Format'), { nodes, input: [{ json: { a: acts[0], r: { incidents: [], firing: 0 } } }, { json: { a: acts[2], r: {} } }, { json: { a: acts[3], r: {} } }] });
   assert.deepEqual(fmt[0].json.messages.map((m) => m.method), ['sendMessage', 'answerCallbackQuery', 'sendMessage']);
-  assert.deepEqual(await runCode(c('Route'), { nodes, input: [{ json: { statusCode: 200, data: '{"ok":true,"result":[]}' } }] }), []);
-  await assert.rejects(runCode(c('Route'), { nodes, input: [{ json: { statusCode: 401, data: '{"ok":false,"error_code":401,"description":"Unauthorized"}' } }] }), /rejected the bot token/);
+  const route = (data) => runCode(c('Route'), { nodes: { Config, 'When called': [{ json: { data } }] }, input: Config });
+  assert.deepEqual(await route('{"ok":true,"result":[]}'), []);
+  assert.deepEqual(await route('<html>502 Bad Gateway</html>'), [], 'a network blip is silent');
+  await assert.rejects(route('{"ok":false,"error_code":401,"description":"Unauthorized"}'), /rejected the bot token/);
+});
+
+// n8n stores a copy of the whole workflow with every run, also one it does not keep: 8,640 polls a day
+// of the old 134 KB poller plus the 106 KB HLA 00 it called wore the disk.
+test('telegram poller: stays small, does not load the config, and hands over only a reply that holds something', async () => {
+  const w = await load('02-telegram-poller.mjs');
+  assert.ok(JSON.stringify(w.nodes).length < 6000, `the poller is ${JSON.stringify(w.nodes).length} bytes`);
+  assert.deepEqual(w.nodes.filter((x) => /executeWorkflow$/.test(x.type)).map((x) => x.name), ['Handle updates']);
+  const evaluate = (expr, $json) => new Function('$json', `return ${/^=\{\{([\s\S]*)\}\}$/.exec(expr)[1]}`)($json);
+  const out = (json) => evaluate(node(w, 'Any updates').parameters.output, json);
+  assert.equal(out({ statusCode: 200, data: '{"ok":true,"result":[]}' }), 1, 'nothing new: stop');
+  assert.equal(out({ error: { message: 'ETIMEDOUT' } }), 1, 'no reply at all: stop, silent');
+  assert.equal(out({ statusCode: 200, data: '{"ok":true,"result":[{"update_id":10}]}' }), 0);
+  assert.equal(out({ statusCode: 401, data: '{"ok":false,"error_code":401,"description":"Unauthorized"}' }), 0, 'HLA 05 reports a rejected token');
+  assert.deepEqual(w.connections['Any updates'].main.map((o) => o.map((x) => x.node)), [['Handle updates']]);
+  assert.match(node(w, 'getUpdates').parameters.jsonBody, /timeout: 6,/, 'HLA 05 needs time to save the offset before the next poll');
+  const h = node(w, 'Handle updates').parameters;
+  assert.equal(h.workflowId.value, '{{WF:05-telegram-updates}}');
+  assert.equal(h.options.waitForSubWorkflow, false);
+  assert.equal(evaluate(h.workflowInputs.value.data, { data: '{"ok":true}' }), '{"ok":true}');
+  const w5 = await load('05-telegram-updates.mjs');
+  assert.deepEqual(node(w5, 'When called').parameters.workflowInputs.values, [{ name: 'data' }]);
 });
 
 // n8n 2.43 HTTP Request (fullResponse + text) returns { data, headers, statusCode, statusMessage }: no `body`.
@@ -111,11 +136,12 @@ test('HLA 41: resolving through the dialog edits the incident card to Resolved',
 test('telegram poller: Investigate and Dig deeper ask for the model when there is a choice, then run with it', async () => {
   const go = async (investigator, data, text) => {
     const i2 = JSON.parse(JSON.stringify(inv)); i2.global.models.investigator = investigator;
-    const w = renderWorkflow(await loadSource(path.join(root, 'workflows/02-telegram-poller.mjs'), i2), i2, '02').workflow;
+    const w = renderWorkflow(await loadSource(path.join(root, 'workflows/05-telegram-updates.mjs'), i2), i2, '05').workflow;
     const nodes = { Config: [{ json: { inventory: i2 } }] };
     const upd = text ? { update_id: 1, message: { message_id: 3, from: { id: 7 }, chat: { id: 100 }, text } }
       : { update_id: 1, callback_query: { id: 'cb', from: { id: 7 }, message: { message_id: 3, chat: { id: 100 } }, data } };
-    nodes.Route = await runCode(node(w, 'Route').parameters.jsCode, { nodes, input: [{ json: { statusCode: 200, data: JSON.stringify({ ok: true, result: [upd] }) } }] });
+    nodes['When called'] = [{ json: { data: JSON.stringify({ ok: true, result: [upd] }) } }];
+    nodes.Route = await runCode(node(w, 'Route').parameters.jsCode, { nodes, input: nodes.Config });
     return (await runCode(node(w, 'Actions').parameters.jsCode, { nodes })).map((i) => i.json);
   };
   const two = { choices: ['deepseek', 'mistral'], fallback: ['claude'] };

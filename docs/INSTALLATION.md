@@ -27,7 +27,7 @@ make build INVENTORY_DIR=./inventory
 make build INVENTORY_DIR=./examples/minimal
 ```
 
-Expect no test failures. Database tests skip by default. The reference build produces 18 workflows and the minimal build produces 15. No n8n connection is needed yet.
+Expect no test failures. Database tests skip by default. The reference build produces 19 workflows and the minimal build produces 16. No n8n connection is needed yet.
 
 ## 3. Create the database
 
@@ -96,7 +96,7 @@ Check the inventory name in the build output. The preview **reads the live API**
 make deploy APPLY=1
 ```
 
-This publishes sub-workflows and the error handler. Existing active triggers are republished too. For a fresh install, open **HLA 99 DB: Apply migrations** in n8n and run it manually. Confirm eight migration rows through `008_model_requested`. Run HLA 99 again after adding migrations, right after the deploy: until `007_card_values` is applied, HLA 10 stops before sending cards, and until `008_model_requested` is applied, HLA 20 stops at its Model step.
+This publishes sub-workflows and the error handler. HLA 05 waits for the activation below, because it calls HLA 45. Existing active triggers are republished too. For a fresh install, open **HLA 99 DB: Apply migrations** in n8n and run it manually. Confirm eight migration rows through `008_model_requested`. Run HLA 99 again after adding migrations, right after the deploy: until `007_card_values` is applied, HLA 10 stops before sending cards, and until `008_model_requested` is applied, HLA 20 stops at its Model step.
 
 ```sh
 make deploy APPLY=1 ACTIVATE=1

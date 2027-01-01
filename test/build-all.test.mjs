@@ -83,4 +83,10 @@ test('inventory sets poll intervals and preserves workflow connections', async (
     assert.equal(trigger.parameters.rule.interval[0][field], value);
     assert.ok(w.connections[trigger.name]);
   }
+  // the long poll leaves about 4 s of the interval to save the offset, or the next poll gets the same updates again
+  for (const [seconds, wait] of [[20, 6], [10, 6], [7, 3], [3, 1]]) {
+    inv.global.schedules.telegram_poll_seconds = seconds;
+    const w = await loadSource(path.join(root, 'workflows/02-telegram-poller.mjs'), inv);
+    assert.match(w.nodes.find((n) => n.name === 'getUpdates').parameters.jsonBody, new RegExp(`timeout: ${wait},`), `${seconds} s`);
+  }
 });

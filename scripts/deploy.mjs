@@ -19,6 +19,12 @@ const ACTIVATABLE_WF = (wf) => wf.nodes.some((n) => ACTIVATABLE.test(n.type));
 /** Sub-workflows and error handlers: they run only when called, so they are always published. */
 export const isLibrary = (wf) => !ACTIVATABLE_WF(wf) && wf.nodes.some((n) => LIBRARY_TRIGGER.test(n.type));
 const refRe = () => /\{\{WF:([\w.-]+)\}\}/g;
+/** Publish this workflow now? One with a trigger: when asked to, or when it already is. A library: always, unless
+ *  it calls a workflow that stays unpublished (HLA 05 -> HLA 45 without --activate), which n8n refuses. */
+export function shouldPublish(wf, { activate, active, calleePublished }) {
+  if (ACTIVATABLE_WF(wf)) return Boolean(activate || active);
+  return isLibrary(wf) && Array.from(JSON.stringify(wf.nodes).matchAll(refRe()), (m) => m[1]).every(calleePublished);
+}
 export function errorWorkflowOf(wf) {
   const m = /^\{\{WF:([\w.-]+)\}\}$/.exec((wf.settings || {}).errorWorkflow || '');
   return m ? m[1] : null;
@@ -187,7 +193,7 @@ async function main() {
     await put(base, wf, errOk && target !== base);
     if (target && !errOk) later.push(base);
     const id = idsByBase[base];
-    const pub = isLibrary(wf) || (ACTIVATABLE_WF(wf) && (activate || remoteActive.has(id)));
+    const pub = shouldPublish(wf, { activate, active: remoteActive.has(id), calleePublished: (b) => b === base || published.has(b) || remoteActive.has(idsByBase[b]) });
     if (pub) { await publish(id); published.add(base); }
     console.log(`updated ${wf.name}${pub ? ' (published)' : ''}`);
   }

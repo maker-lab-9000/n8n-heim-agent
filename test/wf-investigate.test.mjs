@@ -73,7 +73,7 @@ test('notice: a description names what matched and the range, HTML escaped', asy
 });
 
 test('poller: a description reaches HLA 20 as symptoms with an empty target', async () => {
-  const poll = renderWorkflow(await loadSource(path.join(root, 'workflows/02-telegram-poller.mjs'), inv), inv, '02').workflow;
+  const poll = renderWorkflow(await loadSource(path.join(root, 'workflows/05-telegram-updates.mjs'), inv), inv, '05').workflow;
   const v = node(poll, 'Investigate').parameters.workflowInputs.value;
   assert.match(v.symptoms, /\$json\.prompt/);
   assert.match(v.target, /\$json\.ref/);
