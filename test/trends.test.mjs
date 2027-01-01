@@ -170,13 +170,14 @@ test('renderTrends: the compact daily message', () => {
     'worker-vm Scraper · 84% → 0.0%',
     '',
     '<b>System checks</b>',
-    '🟢 CPU · Memory',
+    '🟢 CPU',
+    '🟢 Memory',
     '',
     '<b>Open</b>',
     '🔴 INC-0040 · Docs down',
     '',
     '<b>Recovered</b>',
-    '✓ INC-0034 · Backup pool',
+    '⚪ INC-0034 · Backup pool',
   ].join('\n'));
   assert.deepEqual(ms[0].payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['Full report ↗', 'Grafana ↗']);
   for (const l of preOf(ms[0].payload.text)) assert.ok(cells(l) <= 36, l);
@@ -202,6 +203,32 @@ test('renderTrends: every finding and trend names its host, once', () => {
   assert.match(x, /^worker-vm Swap usage · 1\.0% → 9\.0%$/m);
   assert.match(x, /^pve-lab pool-b pool · 71% → 74%$/m);
   assert.doesNotMatch(x, /Swap usage · 20%/, 'a trend that is already a finding is not repeated');
+});
+
+test('renderTrends: a host with a display_name is written that way, also where the model used its short name', () => {
+  const x = structuredClone(inv);
+  Object.assign(x.entities['iot-hub'], { short: 'hub', display_name: 'IoT-Hub' });
+  const a = Object.assign({}, DAILY.a, {
+    rows: [{ host: 'iot-hub', component: 'disk', label: 'Disk usage', value: '43%', finding: 'x', severity: 'warn' }],
+    changes: [{ host: 'iot-hub', metric: 'automations', label: 'Hub automations', from: 21, to: 16, unit: '' }] });
+  const text = t.renderTrends(x, a, DAILY.payload, {})[0].payload.text;
+  assert.match(text, /<pre>🟠 IoT-Hub Disk usage +43%<\/pre>/);
+  assert.match(text, /^IoT-Hub automations · 21 → 16$/m);
+});
+
+test('suggestions: parsed, trimmed, at most four; one line each with the host; none, no section', () => {
+  const base = { headline: 'h', overallHealth: 'healthy', findings: [] };
+  const parse = (suggestions) => t.parseAnalysis(JSON.stringify(Object.assign({ suggestions }, base))).analysis.suggestions;
+  assert.deepEqual(parse(undefined), []);
+  assert.deepEqual(parse('swap'), []);
+  const sg = parse([{ host: 'web', topic: ' Why swap stays\nabove 30% ', why: 'w' }, 'Slow <DNS> answers', null, { why: 'no topic' }, { topic: 'c' }, { topic: 'd' }, { topic: 'e' }]);
+  assert.deepEqual(sg.map((x) => x.topic), ['Why swap stays above 30%', 'Slow <DNS> answers', 'c', 'd']);
+  assert.deepEqual([sg[0].host, sg[0].why, sg[1].host], ['web', 'w', '']);
+  const text = (suggestions) => t.renderTrends(inv, Object.assign({}, DAILY.a, { suggestions }), DAILY.payload, {})[0].payload.text;
+  const u = inv.entities['web'].short || 'web';
+  assert.ok(text(sg.slice(0, 2)).includes(`\n\n<b>Worth investigating</b>\n🔵 ${u} · Why swap stays above 30%\n🔵 Slow &lt;DNS&gt; answers\n\n<b>System checks</b>`));
+  assert.doesNotMatch(text([]), /Worth investigating/);
+  assert.deepEqual(t.fallbackAnalysis(DAILY.payload, 'x').suggestions, []);
 });
 
 test('renderTrends: no C/W/I letters, each finding once, at most 8 findings and 4 trends', () => {

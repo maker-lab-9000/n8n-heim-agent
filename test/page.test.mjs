@@ -36,6 +36,17 @@ test('dailyPage: a sparkline for each change found in the payload, then for flag
   assert.deepEqual([pg.cats[0].status, pg.incidents[0].code, pg.overall], ['warn', 'INC-1', 'warning']);
 });
 
+test('dailyPage: display names for hosts, and the suggestions with their reason', () => {
+  const x = structuredClone(inv);
+  x.entities['iot-hub'].display_name = 'IoT-Hub';
+  const row = { host: 'iot-hub', label: 'Disk used', unit: '%', current: 43, day7d: [40, 43] };
+  const pg = p.dailyPage(x, { rows: [{ host: 'iot-hub', component: 'disk', finding: '43%', severity: 'warn' }], changes: [{ host: 'iot-hub', metric: 'Disk used', from: 40, to: 43 }],
+    suggestions: [{ host: 'iot-hub', topic: 'Disk growth', why: '+3 points' }] }, { categories: { Disk: [row] } }, { incidents: [{ code: 'INC-1', hosts: ['iot-hub'] }] });
+  assert.deepEqual([pg.rows[0].host, pg.trends[0].host, pg.incidents[0].hosts[0]], ['IoT-Hub', 'IoT-Hub', 'IoT-Hub']);
+  assert.deepEqual(pg.suggestions, [{ host: 'IoT-Hub', topic: 'Disk growth', why: '+3 points' }]);
+  assert.match(p.renderPage({ kind: 'daily', page: pg }), /Worth investigating/);
+});
+
 test('renderPage: data cannot close its script tag; unknown key is a not-found page', () => {
   const html = p.renderPage({ kind: 'incident', page: null, incident: { code: 'INC-1', title: '</script><script>alert(1)</script>' }, investigation: {}, steps: [] });
   assert.equal(html.match(/<\/script>/g).length, 2, 'only the two real script ends');
