@@ -1,9 +1,8 @@
 // getUpdates -> routed actions (lib/telegram.js). Silent on network blips; a rejected token fails loudly.
 // @lib telegram
 const inv = $('Config').first().json.inventory;
-const resp = $input.first().json;
-// HTTP Request (full response, text format) puts the reply text in `data`.
-const raw = resp.body !== undefined ? resp.body : resp.data;
+// The reply text as HLA 02 got it.
+const raw = $('When called').first().json.data;
 let body;
 try { body = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { body = null; }
 if (body && body.ok === false && [401, 404].includes(body.error_code)) throw new Error(`Telegram rejected the bot token (${body.description}). Check the n8n env var ${inv.global.telegram.token_env}.`);

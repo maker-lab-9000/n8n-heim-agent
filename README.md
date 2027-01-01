@@ -86,7 +86,7 @@ YAML describes your environment. A Node.js build validates it and embeds tested 
 
 ## Workflows
 
-The agent is 18 n8n workflows. Small sub-workflows do one job each and are called by the others, so there is one place that decides on incidents, one that runs diagnostics and one that talks to Telegram.
+The agent is 19 n8n workflows. Small sub-workflows do one job each and are called by the others, so there is one place that decides on incidents, one that runs diagnostics and one that talks to Telegram.
 
 ![Workflows in n8n](docs/images/n8n-workflows.png)
 
@@ -94,11 +94,12 @@ The agent is 18 n8n workflows. Small sub-workflows do one job each and are calle
 |---|---|---|
 | **Intake** | | |
 | HLA 01 Alertmanager webhook | Webhook | Receives alerts |
-| HLA 02 Poll bot updates | Every 10 s | Handles Telegram commands and buttons |
+| HLA 02 Poll bot updates | Every 10 s | Asks Telegram for new messages and hands them to HLA 05 |
 | HLA 03 Forms | Web form | Starts an investigation or resolves an incident |
 | HLA 04 Uptime Kuma poller | Every 2 min | Turns monitor changes into alerts |
 | **Sub-workflows** | | |
 | HLA 00 Config | Called | Returns the compiled inventory |
+| HLA 05 Handle updates | Called | Handles Telegram commands and buttons |
 | HLA 10 Process alerts | Called | Groups alerts into incidents and applies policies |
 | HLA 20 Investigate | Called | Collects evidence, runs the model and writes the report |
 | HLA 30 Run diagnostic | Called | Runs every read-only check for the investigator |

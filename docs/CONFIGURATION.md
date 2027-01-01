@@ -82,7 +82,7 @@ Provider `cloud` (boolean), `models.cloud_allowed_default` (boolean) and `models
 | correlation | window_minutes 10 for related alerts. dependency_depth is accepted metadata, e.g. 2. |
 | context | knowledge_cap_chars 2500 per entity, history_incidents 3, dependency_depth 2 for context traversal |
 | schedules | daily_trends list of HH:MM times `["07:00", "22:00"]`, inventory_sync `"06:30"`, audit_minutes 15. Use n8n's scheduler timezone. |
-| schedules | kuma_poll_minutes 2, telegram_poll_seconds 10. Allow time for the seven-second Telegram long poll. |
+| schedules | kuma_poll_minutes 2, telegram_poll_seconds 10. The Telegram long poll takes 4 seconds less than the interval, at most 6, so the offset is saved before the next poll. Use 7 or more. |
 | audit | log_max_age_minutes 30 before silence is stale. heartbeat_tag is descriptive, e.g. heartbeat. |
 | redaction | patterns list of case-insensitive JavaScript regex strings, e.g. `['project-[0-9]+']`. ha_entity_denylist contains entity globs, e.g. `['person.*']`. document_services lists sensitive service IDs, e.g. [wiki], for log count summaries. Lists default to empty. |
 | redaction.keep_lan_ips | Boolean, defaults to true. Set false to mask private IPs in redacted cloud results. Keep sensitive data out of notes and prompts regardless. |

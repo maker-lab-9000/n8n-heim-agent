@@ -26,7 +26,7 @@ test('prepare reports missing or mistyped credentials and unknown workflows', ()
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { deployOrder, isLibrary, errorWorkflowOf } from '../scripts/deploy.mjs';
+import { deployOrder, isLibrary, errorWorkflowOf, shouldPublish } from '../scripts/deploy.mjs';
 import { loadInventory } from '../scripts/load.mjs';
 import { renderWorkflow, loadSource } from '../scripts/build.mjs';
 
@@ -54,9 +54,20 @@ test('real workflows: every callee and the error handler are published before an
   assert.ok(order.indexOf('90-error-handler') < order.indexOf('01-intake-alertmanager'));
   assert.ok(order.indexOf('60-telegram-send') < order.indexOf('90-error-handler'));
   const libs = Object.keys(byBase).filter((b) => isLibrary(byBase[b])).sort();
-  assert.deepEqual(libs, ['00-config', '10-incident-manager', '20-investigate', '30-tool-run', '41-feedback', '46-export', '60-telegram-send', '90-error-handler']);
-  // a library may only call libraries, or it would run before its callee is published
-  for (const b of libs) for (const m of JSON.stringify(byBase[b].nodes).matchAll(/\{\{WF:([\w.-]+)\}\}/g)) if (m[1] !== b) assert.ok(libs.includes(m[1]), `${b} -> ${m[1]}`);
+  assert.deepEqual(libs, ['00-config', '05-telegram-updates', '10-incident-manager', '20-investigate', '30-tool-run', '41-feedback', '46-export', '60-telegram-send', '90-error-handler']);
+  // nothing is published before what it calls: n8n refuses that
+  const run = (activate) => {
+    const published = new Set();
+    for (const b of order) {
+      if (!shouldPublish(byBase[b], { activate, active: false, calleePublished: (x) => x === b || published.has(x) })) continue;
+      for (const m of JSON.stringify(byBase[b].nodes).matchAll(/\{\{WF:([\w.-]+)\}\}/g)) if (m[1] !== b) assert.ok(published.has(m[1]), `${b} -> ${m[1]}`);
+      published.add(b);
+    }
+    return Array.from(published).sort();
+  };
+  assert.deepEqual(run(false), libs.filter((b) => b !== '05-telegram-updates'), 'first install: HLA 05 waits for HLA 45, which has a schedule');
+  const all = run(true);
+  assert.deepEqual(['02-telegram-poller', '05-telegram-updates', '45-daily-trends'].filter((b) => !all.includes(b)), []);
 });
 
 test('waitPublished: retries while n8n has not finished publishing, and only then', async () => {
