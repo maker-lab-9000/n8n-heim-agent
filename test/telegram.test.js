@@ -121,3 +121,11 @@ test('investigate and dig deeper: the button carries no model, the model button 
   assert.deepEqual(cb('deep|INC-7|'), { type: 'investigate_deeper', ref: 'INC-7', range: null, callback_id: 'q' });
   assert.deepEqual(cb('deep|INC-7|mistral'), { type: 'investigate_deeper', ref: 'INC-7', range: null, model: 'mistral', callback_id: 'q' });
 });
+
+test('/trends: plain as before; @name asks a test model, the rest is what to look at', () => {
+  const act = (text) => t.routeUpdate({ chat_id: 1, allowed_user_ids: [1] }, { update_id: 1, message: { message_id: 2, from: { id: 1 }, chat: { id: 1 }, text } }).action;
+  assert.deepEqual(act('/trends'), { type: 'trends' });
+  assert.deepEqual(act('/trends now please'), { type: 'trends' });
+  assert.deepEqual(act('/trends @Lab'), { type: 'trends', model: 'lab', prompt: '' });
+  assert.deepEqual(act('/trends @lab why is 46 % swap used'), { type: 'trends', model: 'lab', prompt: 'why is 46 % swap used' });
+});

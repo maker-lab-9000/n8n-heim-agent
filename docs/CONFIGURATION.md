@@ -61,6 +61,15 @@ Use HTTP(S) URLs without trailing slashes, as reachable **from n8n** except for 
 
 `models.investigator` takes `choices` and `fallback`, e.g. `{choices: [deepseek, mistral], fallback: [claude, local]}`. Choices are cloud models one can ask for with `/investigate @name` (2 to 10 go through a Model Selector; the first is the default). The first cloud entry of `fallback` is the agent's fallback; the report writer (no tools) uses it and then `local`. The local model is never a choice. The older `chain: [a, b, ...]` still works and means `choices: [a]`, `fallback: [b, ...]`.
 
+`models.test` (optional) names models to try with `/trends @name [question]`, e.g. `lab: {base_url: "http://192.0.2.60:1234/v1", model: your/model-id}`. Only that command uses them. The build rejects a name that is also a provider, a choice or part of a chain.
+
+| Field | Meaning |
+|---|---|
+| base_url, model | Required. An OpenAI-compatible server as n8n reaches it, and the model id it expects |
+| prompt | `compact` (default) sends the flagged rows only; `full` sends all rows and needs a much larger context |
+| max_tokens, timeout_s | Defaults 8192 and 600. The longest `timeout_s` applies to all test models |
+| token_env | Name of an n8n environment variable with the server's API key, sent as a Bearer token |
+
 `models.daily_analyst.chain` is a required ordered list such as `[deepseek, claude, local]`, each tried in turn; it needs at least one cloud model, and `local` is tried last. Define every key used in `models.providers`.
 
 | Provider key | Purpose and fallback |

@@ -100,6 +100,21 @@
             }
           }
         },
+        "test": {
+          "type": "object", "description": "models for /trends @name in Telegram only; never a default, a choice or a fallback",
+          "propertyNames": { "pattern": "^[a-z0-9_][a-z0-9_.-]*$" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["base_url", "model"],
+            "properties": {
+              "base_url": { "type": "string", "pattern": "^https?://", "description": "OpenAI-compatible server as n8n reaches it, e.g. http://192.0.2.9:1234/v1" },
+              "model": { "type": "string" },
+              "prompt": { "enum": ["compact", "full"], "description": "compact (default): flagged rows only, about 5k tokens; full: all rows, about 30k" },
+              "max_tokens": { "type": "integer" },
+              "timeout_s": { "type": "integer" },
+              "token_env": { "type": "string", "description": "n8n environment variable with the server's API key" }
+            }
+          }
+        },
         "local_guard": {
           "type": "object", "additionalProperties": false,
           "properties": {

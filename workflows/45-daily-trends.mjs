@@ -32,6 +32,27 @@ const chain = (name, position, local) => ({
     messages: { messageValues: [{ message: `={{ $('Prompt').first().json.system${local ? '_local' : ''} }}` }] } },
 });
 
+// /trends @name (models.test): the same data for a test model on its own OpenAI-compatible server, straight to a
+// message. No Save run and no Incident manager on this branch, and no other model answers in its place.
+const testBranch = (inv, first) => {
+  const tests = Object.values(inv.global.models.test || {});
+  if (!tests.length) return { nodes: [], edges: [['Prompt', first]] };
+  return {
+    nodes: [
+      { name: 'Test model?', type: 'n8n-nodes-base.switch', typeVersion: 3.3, position: [1680, 0],
+        parameters: { mode: 'expression', numberOutputs: 2, output: "={{ $('Start').first().json.model ? 1 : 0 }}" } },
+      Object.assign(n.code('Test request', 'code/45-daily-trends/test-request.js'), { position: [1920, -480] }),
+      Object.assign(n.http('Ask test model', {
+        method: 'POST', url: '={{ $json.url }}', sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.body) }}',
+        sendHeaders: true, specifyHeaders: 'json', jsonHeaders: "={{ JSON.stringify($json.token_env ? { Authorization: 'Bearer ' + $env[$json.token_env] } : {}) }}",
+        options: { response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } }, timeout: Math.max(...tests.map((t) => t.timeout_s || 600)) * 1000 },
+      }), { position: [2160, -480] }),
+      Object.assign(n.code('Test message', 'code/45-daily-trends/test-message.js'), { position: [2400, -480] }),
+    ],
+    edges: [['Prompt', 'Test model?'], ['Test model?', 0, first], ['Test model?', 1, 'Test request'], ['Test request', 'Ask test model'], ['Ask test model', 'Test message'], ['Test message', 'Send']],
+  };
+};
+
 export default (inv) => {
   const prov = inv.global.models.providers;
   const times = (inv.global.schedules || {}).daily_trends || ['07:00', '22:00'];
@@ -54,7 +75,6 @@ export default (inv) => {
     const last = i === stages.length - 1;
     const next = last ? 'Analysis' : stages[i + 1].node;
     stageNodes.push(chain(st.node, [x, i * 120], st.key === 'local'), modelNode(st, i));
-    if (i === 0) stageEdges.push(['Prompt', st.node]);
     if (last && !st.retry) { stageEdges.push([st.node, 'Analysis']); return; }
     const check = `Check ${st.key}`; const route = `${st.key} answered?`;
     stageNodes.push(Object.assign(n.code(check, `code/45-daily-trends/${st.retry ? 'route-retry' : 'route'}.js`), { position: [x + 160, i * 120] }),
@@ -67,12 +87,13 @@ export default (inv) => {
       Object.assign(n.code(rcheck, 'code/45-daily-trends/route.js'), { position: [x + 160, i * 120 - 240] }), sw(rroute, [x + 320, i * 120 - 240], 2));
     stageEdges.push([route, 2, st.retry], [st.retry, rcheck], [rcheck, rroute], [rroute, 0, 'Analysis'], [rroute, 1, next]);
   });
+  const test = testBranch(inv, stages[0].node);
   const ax = 2400 + stages.length * 480;
   const nodes = [
     { name: 'Schedule', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.3, position: [0, -100],
       parameters: { rule: { interval: [{ field: 'cronExpression', expression: `${minute} ${hours} * * *` }] } } },
-    Object.assign(n.trigger({ trigger: 'string', chat_id: 'string' }), { position: [0, 100] }),
-    Object.assign({ name: 'Start', type: 'n8n-nodes-base.code', typeVersion: 2, position: [240, 0], parameters: { jsCode: 'const j = $input.first().json || {};\nreturn [{ json: { chat_id: j.chat_id || null, trigger: j.trigger || "schedule" } }];' } }),
+    Object.assign(n.trigger({ trigger: 'string', chat_id: 'string', model: 'string', focus: 'string' }), { position: [0, 100] }),
+    Object.assign({ name: 'Start', type: 'n8n-nodes-base.code', typeVersion: 2, position: [240, 0], parameters: { jsCode: 'const j = $input.first().json || {};\nconst trigger = j.trigger || "schedule";\n// a test model only for /trends @name\nconst model = trigger === "telegram" && j.model ? j.model : null;\nreturn [{ json: { chat_id: j.chat_id || null, trigger, model, focus: model && j.focus ? j.focus : null } }];' } }),
     Object.assign(n.config(), { position: [480, 0] }),
     Object.assign(n.code('Queries', 'code/45-daily-trends/queries.js'), { position: [720, 0] }),
     Object.assign(n.http('Prometheus', {
@@ -81,6 +102,7 @@ export default (inv) => {
     }), { position: [960, 0] }),
     Object.assign(n.code('Aggregate', 'code/45-daily-trends/aggregate.js'), { position: [1200, 0] }),
     Object.assign(n.code('Prompt', 'code/45-daily-trends/prompt.js'), { position: [1440, 0] }),
+    ...test.nodes,
     ...stageNodes,
     Object.assign(n.code('Analysis', 'code/45-daily-trends/analysis.js'), { position: [ax, 0] }),
     Object.assign(n.pg('Save run', SAVE, '[JSON.stringify($json.p)]'), { position: [ax + 240, 0] }),
@@ -93,7 +115,7 @@ export default (inv) => {
     Object.assign(n.exec('Send', '60-telegram-send', { messages: '={{ $json.messages }}' }, { types: { messages: 'array' } }), { position: [ax + 1440, -160] }),
   ];
   const edges = [['Schedule', 'Start'], ['When called', 'Start'], ['Start', 'Config'], ['Config', 'Queries'], ['Queries', 'Prometheus'], ['Prometheus', 'Aggregate'],
-    ['Aggregate', 'Prompt'], ...stageEdges,
+    ['Aggregate', 'Prompt'], ...test.edges, ...stageEdges,
     ['Analysis', 'Save run'], ['Save run', 'Trend alerts'], ['Trend alerts', 'Incident manager'], ['Save run', 'Open incidents'], ['Open incidents', 'Page'], ['Page', 'Save page'], ['Save page', 'Message'], ['Message', 'Send']];
   const w = wf('HLA 45 Trends: Daily report',
     `Twice daily (${times.join(', ')}) or on /trends: ${inv.queries.queries.length} PromQL queries over ${inv.queries.window.days} days -> aggregate -> analyst (${stages.map((st) => st.key).join(' -> ')}, each tried in turn until one answers with valid JSON; an empty answer from a model with retry_empty is retried once; the local model gets only the flagged rows) -> trend_runs + findings -> warning+ findings become incidents (source daily) -> report page (HLA 48, 7-day sparklines) -> Telegram report: count line, one table of active findings, short trends, green system checks, open and recovered incidents, buttons to the page and Grafana.`,

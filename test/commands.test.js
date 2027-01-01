@@ -238,3 +238,12 @@ test('investigate: asks for the model, one button each; the pick turns the quest
   const done = formatCommand(deepInv, A('ack', { callback_id: 'q', message_id: 5, picked: { ref: 'INC-7', model: 'mistral', deeper: false } }), {}, NOW);
   assert.match(done[1].payload.text, /<b>INC-7<\/b> · investigate with mistral-5-flash/);
 });
+
+test('/trends @name: a started line, and the error for an unknown name', () => {
+  const x = structuredClone(inv);
+  x.global.models = { investigator: { chain: ['claude'] }, providers: { claude: { model: 'c' } }, test: { lab: { base_url: 'http://192.0.2.9/v1', model: 'org/lab-35b' } } };
+  const say = (type, model) => formatCommand(x, A(type, { model }), {}, NOW)[0].payload.text;
+  assert.match(say('trends_test', 'lab'), /^🧪 Asking @lab \(lab-35b\)/);
+  assert.equal(say('trends_unknown', 'gpt'), 'Unknown test model @gpt. Available: @lab.');
+  assert.match(formatCommand(x, A('models'), {}, NOW)[0].payload.text, /\nTest only: \/trends @lab · lab-35b$/);
+});

@@ -11,9 +11,12 @@ for (const a of $('Route').first().json.actions) {
   const act = a.action || { type: 'ignore' };
   if (act.type === 'ignore') continue;
   if (CHOOSE[act.type] && act.callback_id && !act.model && investigatorRoute(inv).choices.length > 1) act.type = CHOOSE[act.type];
+  // a test model answers only for itself: an unknown name starts nothing
+  if (act.type === 'trends' && act.model && testModelError(inv, act.model)) act.type = 'trends_unknown';
   const base = { chat_id: a.chat_id, user_id: a.user_id != null ? String(a.user_id) : null, message_id: a.message_id };
   const route = ROUTE[act.type] ?? 0;
   out.push({ json: Object.assign({}, act, base, { route }) });
+  if (act.type === 'trends' && act.model) out.push({ json: Object.assign({ type: 'trends_test', model: act.model }, base, { route: 0 }) });
   if (route !== 0 && route !== 2 && act.callback_id) out.push({ json: Object.assign({ type: 'ack', callback_id: act.callback_id }, CHOOSE[act.type] && act.model ? { picked: { ref: act.ref, model: act.model, deeper: act.type === 'investigate_deeper' } } : {}, base, { route: 0 }) });
 }
 return out;
